@@ -1,0 +1,226 @@
+// Package tunnel menjalankan sesi SSH dan server SOCKS5 lokal di atasnya.
+package tunnel
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"os"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/bhinneka45/kang-suntik-module/internal/config"
+	"github.com/bhinneka45/kang-suntik-module/internal/transport"
+)
+
+type Tunnel struct {
+	Cfg       *config.Config
+	KnownHost string // file sidik jari server (dipercaya saat pertama kali)
+	client    atomic.Pointer[ssh.Client]
+}
+
+func (t *Tunnel) hostKey(_ string, _ net.Addr, key ssh.PublicKey) error {
+	got := ssh.FingerprintSHA256(key)
+	b, err := os.ReadFile(t.KnownHost)
+	if errors.Is(err, os.ErrNotExist) {
+		return os.WriteFile(t.KnownHost, []byte(t.Cfg.Addr+" "+got), 0o600)
+	}
+	if err != nil {
+		return err
+	}
+	addr, want, _ := strings.Cut(strings.TrimSpace(string(b)), " ")
+	if addr != t.Cfg.Addr { // ganti server: catat ulang
+		return os.WriteFile(t.KnownHost, []byte(t.Cfg.Addr+" "+got), 0o600)
+	}
+	if want != got {
+		return fmt.Errorf("sidik jari server berubah; hapus %s jika memang disengaja", t.KnownHost)
+	}
+	return nil
+}
+
+func (t *Tunnel) connect(ctx context.Context) (*ssh.Client, error) {
+	conn, err := transport.Dial(ctx, t.Cfg.Addr, t.Cfg.Proxy, t.Cfg.Payload)
+	if err != nil {
+		return nil, err
+	}
+	conn.SetDeadline(time.Now().Add(20 * time.Second))
+	c, chans, reqs, err := ssh.NewClientConn(conn, t.Cfg.Addr, &ssh.ClientConfig{
+		User:            t.Cfg.User,
+		Auth:            []ssh.AuthMethod{ssh.Password(t.Cfg.Pass)},
+		HostKeyCallback: t.hostKey,
+	})
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	conn.SetDeadline(time.Time{})
+	return ssh.NewClient(c, chans, reqs), nil
+}
+
+// keepAlive menutup sesi jika server tidak menjawab.
+func (t *Tunnel) keepAlive(c *ssh.Client, done <-chan struct{}) {
+	tick := time.NewTicker(time.Duration(t.Cfg.KeepAlive) * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-tick.C:
+		}
+		res := make(chan error, 1)
+		go func() {
+			_, _, err := c.SendRequest("keepalive@openssh.com", true, nil)
+			res <- err
+		}()
+		select {
+		case err := <-res:
+			if err == nil {
+				continue
+			}
+		case <-time.After(15 * time.Second):
+		case <-done:
+			return
+		}
+		c.Close()
+		return
+	}
+}
+
+// Run melayani SOCKS5 dan menyambung ulang SSH sampai ctx dibatalkan.
+func (t *Tunnel) Run(ctx context.Context) error {
+	l, err := net.Listen("tcp", t.Cfg.Listen)
+	if err != nil {
+		return err
+	}
+	go func() { <-ctx.Done(); l.Close() }()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go t.socks(c)
+		}
+	}()
+
+	wait := 2 * time.Second
+	for ctx.Err() == nil {
+		c, err := t.connect(ctx)
+		if err != nil {
+			log.Printf("gagal tersambung: %v (ulang dalam %v)", err, wait)
+		} else {
+			log.Printf("tersambung; SOCKS5 di %s", t.Cfg.Listen)
+			t.client.Store(c)
+			done := make(chan struct{})
+			go t.keepAlive(c, done)
+			stop := context.AfterFunc(ctx, func() { c.Close() })
+			started := time.Now()
+			c.Wait()
+			stop()
+			close(done)
+			t.client.Store(nil)
+			log.Print("sambungan terputus")
+			if time.Since(started) > time.Minute {
+				wait = 2 * time.Second
+			}
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(wait):
+		}
+		// Jeda bertambah agar radio tidak terus dibangunkan saat tidak ada sinyal.
+		wait = min(wait*2, 2*time.Minute)
+	}
+	return nil
+}
+
+// socks menangani satu permintaan SOCKS5 CONNECT tanpa autentikasi.
+func (t *Tunnel) socks(c net.Conn) {
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(15 * time.Second))
+	target, err := handshake(c)
+	if err != nil {
+		return
+	}
+	cl := t.client.Load()
+	if cl == nil {
+		reply(c, 1)
+		return
+	}
+	r, err := cl.Dial("tcp", target)
+	if err != nil {
+		reply(c, 5)
+		return
+	}
+	defer r.Close()
+	reply(c, 0)
+	c.SetDeadline(time.Time{})
+	done := make(chan struct{}, 2)
+	go func() { io.Copy(r, c); done <- struct{}{} }()
+	go func() { io.Copy(c, r); done <- struct{}{} }()
+	<-done
+}
+
+func reply(w io.Writer, code byte) {
+	w.Write([]byte{5, code, 0, 1, 0, 0, 0, 0, 0, 0})
+}
+
+func handshake(c io.ReadWriter) (string, error) {
+	b := make([]byte, 262)
+	read := func(n int) ([]byte, error) {
+		_, err := io.ReadFull(c, b[:n])
+		return b[:n], err
+	}
+	h, err := read(2)
+	if err != nil || h[0] != 5 {
+		return "", errors.New("bukan SOCKS5")
+	}
+	if _, err = read(int(h[1])); err != nil {
+		return "", err
+	}
+	if _, err = c.Write([]byte{5, 0}); err != nil {
+		return "", err
+	}
+	if h, err = read(4); err != nil || h[1] != 1 {
+		reply(c, 7)
+		return "", errors.New("hanya CONNECT")
+	}
+	var host string
+	switch h[3] {
+	case 1, 4:
+		n := net.IPv4len
+		if h[3] == 4 {
+			n = net.IPv6len
+		}
+		ip, err := read(n)
+		if err != nil {
+			return "", err
+		}
+		host = net.IP(ip).String()
+	case 3:
+		l, err := read(1)
+		if err != nil {
+			return "", err
+		}
+		name, err := read(int(l[0]))
+		if err != nil {
+			return "", err
+		}
+		host = string(name)
+	default:
+		return "", errors.New("tipe alamat tidak dikenal")
+	}
+	p, err := read(2)
+	if err != nil {
+		return "", err
+	}
+	return net.JoinHostPort(host, strconv.Itoa(int(binary.BigEndian.Uint16(p)))), nil
+}

@@ -1,0 +1,32 @@
+#!/system/bin/sh
+# Pemakaian: ksctl start|stop|restart|status|log
+MOD=${0%/*}
+DATA=/data/adb/kang-suntik
+PID=$DATA/ksd.pid
+LOG=$DATA/ksd.log
+
+running() {
+  [ -f "$PID" ] && grep -q ksd "/proc/$(cat "$PID")/cmdline" 2>/dev/null
+}
+
+start() {
+  running && { echo "sudah berjalan"; return 0; }
+  [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 262144 ] && : > "$LOG"
+  nohup "$MOD/ksd" >> "$LOG" 2>&1 &
+  echo $! > "$PID"
+  touch "$DATA/enabled"
+}
+
+stop() {
+  running && kill "$(cat "$PID")"
+  rm -f "$PID"
+}
+
+case "$1" in
+  start) start ;;
+  stop) stop; rm -f "$DATA/enabled" ;;
+  restart) stop; sleep 1; start ;;
+  status) running && echo jalan || echo berhenti ;;
+  log) tail -n 50 "$LOG" 2>/dev/null ;;
+  *) echo "pemakaian: $0 start|stop|restart|status|log"; exit 1 ;;
+esac

@@ -1,0 +1,8 @@
+{
+  "server": "server.example:80@username:password",
+  "payload": "GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]",
+  "proxy": "",
+  "listen": "127.0.0.1:1080",
+  "dns": "8.8.8.8:53",
+  "keepalive": 60
+}

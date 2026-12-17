@@ -1,0 +1,6 @@
+id=kang_suntik
+name=Kang Suntik
+version=0.1.0
+versionCode=1
+author=bhinneka45
+description=Tunnel SSH dengan payload, tanpa aplikasi (tahap 1: SOCKS5 lokal)

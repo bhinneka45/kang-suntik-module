@@ -1,0 +1,59 @@
+// Package config membaca konfigurasi dari file JSON.
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"strings"
+)
+
+type Config struct {
+	Server    string `json:"server"` // host:port@user:pass
+	Payload   string `json:"payload"`
+	Proxy     string `json:"proxy"`     // host:port, kosong = langsung ke server
+	Listen    string `json:"listen"`    // alamat SOCKS5 lokal
+	DNS       string `json:"dns"`       // dipakai untuk mencari alamat server/proxy
+	KeepAlive int    `json:"keepalive"` // detik
+
+	Addr, User, Pass string `json:"-"`
+}
+
+func Load(path string) (*Config, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	c := &Config{Listen: "127.0.0.1:1080", DNS: "8.8.8.8:53", KeepAlive: 60}
+	if err := json.Unmarshal(b, c); err != nil {
+		return nil, fmt.Errorf("JSON tidak valid: %w", err)
+	}
+	return c, c.parse()
+}
+
+func (c *Config) parse() error {
+	// Password boleh mengandung '@' atau ':', jadi potong di pemisah pertama.
+	addr, cred, ok := strings.Cut(c.Server, "@")
+	if !ok {
+		return errors.New("server harus berformat host:port@user:pass")
+	}
+	user, pass, ok := strings.Cut(cred, ":")
+	if !ok || user == "" {
+		return errors.New("user:pass tidak lengkap")
+	}
+	if _, _, err := net.SplitHostPort(addr); err != nil {
+		return fmt.Errorf("alamat server salah: %w", err)
+	}
+	if c.Proxy != "" {
+		if _, _, err := net.SplitHostPort(c.Proxy); err != nil {
+			return fmt.Errorf("alamat proxy salah: %w", err)
+		}
+	}
+	if c.KeepAlive < 15 {
+		c.KeepAlive = 15
+	}
+	c.Addr, c.User, c.Pass = addr, user, pass
+	return nil
+}
