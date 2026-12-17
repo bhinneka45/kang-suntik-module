@@ -11,17 +11,30 @@ import (
 	"syscall"
 
 	"github.com/bhinneka45/kang-suntik-module/internal/config"
+	"github.com/bhinneka45/kang-suntik-module/internal/redirect"
 	"github.com/bhinneka45/kang-suntik-module/internal/tunnel"
 )
 
 func main() {
 	path := flag.String("config", "/data/adb/kang-suntik/config.json", "file konfigurasi")
 	known := flag.String("known", "/data/adb/kang-suntik/known_host", "file sidik jari server")
+	check := flag.Bool("check", false, "periksa konfigurasi lalu keluar")
+	gid := flag.Int("gid", 0, "jalankan dengan GID ini agar dikecualikan iptables")
+	transparent := flag.Bool("transparent", false, "terima trafik belokan iptables")
 	flag.Parse()
 
 	cfg, err := config.Load(*path)
 	if err != nil {
 		log.Fatalf("konfigurasi: %v", err)
+	}
+	if *check {
+		return
+	}
+	// Harus sebelum socket apa pun dibuat.
+	if *gid > 0 {
+		if err := syscall.Setgid(*gid); err != nil {
+			log.Fatalf("setgid: %v", err)
+		}
 	}
 	// Android tidak punya /etc/resolv.conf, jadi DNS ditentukan sendiri.
 	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
@@ -30,7 +43,13 @@ func main() {
 	}}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := (&tunnel.Tunnel{Cfg: cfg, KnownHost: *known}).Run(ctx); err != nil {
+	t := &tunnel.Tunnel{Cfg: cfg, KnownHost: *known}
+	if *transparent {
+		if err := redirect.Serve(ctx, "127.0.0.1:12345", 1053, cfg.RemoteDNS, t.Dial); err != nil {
+			log.Fatalf("redirect: %v", err)
+		}
+	}
+	if err := t.Run(ctx); err != nil {
 		log.Fatal(err)
 	}
 }

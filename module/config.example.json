@@ -4,5 +4,6 @@
   "proxy": "",
   "listen": "127.0.0.1:1080",
   "dns": "8.8.8.8:53",
-  "keepalive": 60
+  "keepalive": 60,
+  "remote_dns": "1.1.1.1:53"
 }

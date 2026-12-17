@@ -13,10 +13,11 @@ import (
 type Config struct {
 	Server    string `json:"server"` // host:port@user:pass
 	Payload   string `json:"payload"`
-	Proxy     string `json:"proxy"`     // host:port, kosong = langsung ke server
-	Listen    string `json:"listen"`    // alamat SOCKS5 lokal
-	DNS       string `json:"dns"`       // dipakai untuk mencari alamat server/proxy
-	KeepAlive int    `json:"keepalive"` // detik
+	Proxy     string `json:"proxy"`      // host:port, kosong = langsung ke server
+	Listen    string `json:"listen"`     // alamat SOCKS5 lokal
+	DNS       string `json:"dns"`        // dipakai untuk mencari alamat server/proxy
+	KeepAlive int    `json:"keepalive"`  // detik
+	RemoteDNS string `json:"remote_dns"` // DNS yang ditanya lewat tunnel
 
 	Addr, User, Pass string `json:"-"`
 }
@@ -26,7 +27,7 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Config{Listen: "127.0.0.1:1080", DNS: "8.8.8.8:53", KeepAlive: 60}
+	c := &Config{Listen: "127.0.0.1:1080", DNS: "8.8.8.8:53", RemoteDNS: "1.1.1.1:53", KeepAlive: 60}
 	if err := json.Unmarshal(b, c); err != nil {
 		return nil, fmt.Errorf("JSON tidak valid: %w", err)
 	}

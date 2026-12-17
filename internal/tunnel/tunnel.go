@@ -21,6 +21,8 @@ import (
 	"github.com/bhinneka45/kang-suntik-module/internal/transport"
 )
 
+var errNotConnected = errors.New("belum tersambung")
+
 type Tunnel struct {
 	Cfg       *config.Config
 	KnownHost string // file sidik jari server (dipercaya saat pertama kali)
@@ -142,6 +144,15 @@ func (t *Tunnel) Run(ctx context.Context) error {
 	return nil
 }
 
+// Dial membuka koneksi ke addr lewat sesi SSH yang sedang aktif.
+func (t *Tunnel) Dial(addr string) (net.Conn, error) {
+	cl := t.client.Load()
+	if cl == nil {
+		return nil, errNotConnected
+	}
+	return cl.Dial("tcp", addr)
+}
+
 // socks menangani satu permintaan SOCKS5 CONNECT tanpa autentikasi.
 func (t *Tunnel) socks(c net.Conn) {
 	defer c.Close()
@@ -150,12 +161,11 @@ func (t *Tunnel) socks(c net.Conn) {
 	if err != nil {
 		return
 	}
-	cl := t.client.Load()
-	if cl == nil {
+	r, err := t.Dial(target)
+	if errors.Is(err, errNotConnected) {
 		reply(c, 1)
 		return
 	}
-	r, err := cl.Dial("tcp", target)
 	if err != nil {
 		reply(c, 5)
 		return

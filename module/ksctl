@@ -3,6 +3,7 @@
 MOD=${0%/*}
 DATA=/data/adb/kang-suntik
 PID=$DATA/ksd.pid
+GID=23333
 LOG=$DATA/ksd.log
 
 running() {
@@ -12,12 +13,19 @@ running() {
 start() {
   running && { echo "sudah berjalan"; return 0; }
   [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 262144 ] && : > "$LOG"
-  nohup "$MOD/ksd" >> "$LOG" 2>&1 &
+  "$MOD/ksd" -check >> "$LOG" 2>&1 || { echo "konfigurasi salah, cek: ksctl log"; return 1; }
+  nohup "$MOD/ksd" -gid $GID -transparent >> "$LOG" 2>&1 &
   echo $! > "$PID"
+  sleep 1
+  running || { echo "gagal jalan, cek: ksctl log"; return 1; }
+  if ! sh "$MOD/fw.sh" up $GID >> "$LOG" 2>&1; then
+    echo "aturan jaringan gagal, cek: ksctl log"; stop; return 1
+  fi
   touch "$DATA/enabled"
 }
 
 stop() {
+  sh "$MOD/fw.sh" down
   running && kill "$(cat "$PID")"
   rm -f "$PID"
 }
@@ -26,7 +34,9 @@ case "$1" in
   start) start ;;
   stop) stop; rm -f "$DATA/enabled" ;;
   restart) stop; sleep 1; start ;;
-  status) running && echo jalan || echo berhenti ;;
+  status)
+    running && echo jalan || echo berhenti
+    iptables -t nat -C OUTPUT -j KS_NAT 2>/dev/null && echo "pengalihan aktif" || echo "pengalihan mati" ;;
   log) tail -n 50 "$LOG" 2>/dev/null ;;
   *) echo "pemakaian: $0 start|stop|restart|status|log"; exit 1 ;;
 esac

@@ -1,0 +1,190 @@
+//go:build linux
+
+// Package redirect menerima koneksi TCP dan DNS yang dibelokkan iptables,
+// lalu meneruskannya lewat fungsi Dial (yaitu tunnel SSH).
+package redirect
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"io"
+	"net"
+	"strconv"
+	"syscall"
+	"time"
+)
+
+type Dial func(addr string) (net.Conn, error)
+
+const (
+	soOriginalDst = 80
+	dnsTimeout    = 8 * time.Second
+	maxDNSQueries = 64
+)
+
+// Serve membuka semua pendengar; berhenti saat ctx dibatalkan.
+// v6 (::1) hanya dipakai untuk DNS dan boleh gagal.
+func Serve(ctx context.Context, tcpAddr string, dnsPort int, upstream string, dial Dial) error {
+	var closers []io.Closer
+	closeAll := func() {
+		for _, c := range closers {
+			c.Close()
+		}
+	}
+	tl, err := net.Listen("tcp4", tcpAddr)
+	if err != nil {
+		return err
+	}
+	closers = append(closers, tl)
+	go accept(tl, func(c net.Conn) { transparent(c, dial) })
+
+	sem := make(chan struct{}, maxDNSQueries)
+	port := strconv.Itoa(dnsPort)
+	for i, host := range []string{"127.0.0.1", "::1"} {
+		addr := net.JoinHostPort(host, port)
+		u, err := net.ListenPacket("udp", addr)
+		if err != nil {
+			if i > 0 {
+				continue
+			}
+			closeAll()
+			return err
+		}
+		closers = append(closers, u)
+		go serveUDP(u, upstream, dial, sem)
+		t, err := net.Listen("tcp", addr)
+		if err != nil {
+			if i > 0 {
+				continue
+			}
+			closeAll()
+			return err
+		}
+		closers = append(closers, t)
+		go accept(t, func(c net.Conn) { forward(c, upstream, dial) })
+	}
+	context.AfterFunc(ctx, closeAll)
+	return nil
+}
+
+func accept(l net.Listener, handle func(net.Conn)) {
+	for {
+		c, err := l.Accept()
+		if errors.Is(err, net.ErrClosed) {
+			return
+		}
+		if err != nil {
+			time.Sleep(time.Second) // mis. kehabisan file descriptor
+			continue
+		}
+		go handle(c)
+	}
+}
+
+// originalDst membaca tujuan asli sebelum dibelokkan REDIRECT (IPv4).
+func originalDst(c *net.TCPConn) (string, error) {
+	raw, err := c.SyscallConn()
+	if err != nil {
+		return "", err
+	}
+	var addr string
+	var serr error
+	err = raw.Control(func(fd uintptr) {
+		// Ukuran struct ini cukup untuk menampung sockaddr_in.
+		m, e := syscall.GetsockoptIPv6Mreq(int(fd), syscall.IPPROTO_IP, soOriginalDst)
+		if e != nil {
+			serr = e
+			return
+		}
+		b := m.Multiaddr
+		addr = net.JoinHostPort(net.IPv4(b[4], b[5], b[6], b[7]).String(),
+			strconv.Itoa(int(binary.BigEndian.Uint16(b[2:4]))))
+	})
+	return addr, errors.Join(err, serr)
+}
+
+func transparent(c net.Conn, dial Dial) {
+	dst, err := originalDst(c.(*net.TCPConn))
+	// Tujuan = diri sendiri berarti bukan koneksi belokan; tolak agar tidak berputar.
+	if err != nil || dst == c.LocalAddr().String() {
+		c.Close()
+		return
+	}
+	forward(c, dst, dial)
+}
+
+func forward(c net.Conn, addr string, dial Dial) {
+	defer c.Close()
+	r, err := dial(addr)
+	if err != nil {
+		return
+	}
+	defer r.Close()
+	done := make(chan struct{}, 2)
+	pipe := func(dst, src net.Conn) {
+		io.Copy(dst, src)
+		if w, ok := dst.(interface{ CloseWrite() error }); ok {
+			w.CloseWrite()
+			done <- struct{}{}
+			return
+		}
+		done <- struct{}{}
+	}
+	go pipe(r, c)
+	go pipe(c, r)
+	<-done
+	// Beri arah sebaliknya waktu untuk selesai setelah satu arah ditutup.
+	select {
+	case <-done:
+	case <-time.After(time.Minute):
+	}
+}
+
+func serveUDP(u net.PacketConn, upstream string, dial Dial, sem chan struct{}) {
+	buf := make([]byte, 4096)
+	for {
+		n, from, err := u.ReadFrom(buf)
+		if errors.Is(err, net.ErrClosed) {
+			return
+		}
+		if err != nil || n < 12 {
+			continue
+		}
+		select {
+		case sem <- struct{}{}:
+		default:
+			continue // terlalu ramai; klien akan mengulang
+		}
+		q := append([]byte(nil), buf[:n]...)
+		go func() {
+			defer func() { <-sem }()
+			if a, err := query(q, upstream, dial); err == nil {
+				u.WriteTo(a, from)
+			}
+		}()
+	}
+}
+
+// query mengirim satu pertanyaan DNS lewat TCP (SSH tidak membawa UDP).
+func query(q []byte, upstream string, dial Dial) ([]byte, error) {
+	c, err := dial(upstream)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	// Kanal SSH tidak mendukung deadline, jadi ditutup dengan timer.
+	t := time.AfterFunc(dnsTimeout, func() { c.Close() })
+	defer t.Stop()
+	msg := binary.BigEndian.AppendUint16(nil, uint16(len(q)))
+	if _, err := c.Write(append(msg, q...)); err != nil {
+		return nil, err
+	}
+	var l [2]byte
+	if _, err := io.ReadFull(c, l[:]); err != nil {
+		return nil, err
+	}
+	a := make([]byte, binary.BigEndian.Uint16(l[:]))
+	_, err = io.ReadFull(c, a)
+	return a, err
+}
