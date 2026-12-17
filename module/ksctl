@@ -14,7 +14,7 @@ start() {
   running && { echo "sudah berjalan"; return 0; }
   [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 262144 ] && : > "$LOG"
   "$MOD/ksd" -check >> "$LOG" 2>&1 || { echo "konfigurasi salah, cek: ksctl log"; return 1; }
-  nohup "$MOD/ksd" -gid $GID -transparent >> "$LOG" 2>&1 &
+  nohup "$MOD/ksd" -mod "$MOD" -gid $GID -transparent >> "$LOG" 2>&1 &
   echo $! > "$PID"
   sleep 1
   running || { echo "gagal jalan, cek: ksctl log"; return 1; }
@@ -32,7 +32,7 @@ stop() {
 
 case "$1" in
   start) start ;;
-  stop) stop; rm -f "$DATA/enabled" ;;
+  stop) stop; sh "$MOD/notify.sh" stopped; rm -f "$DATA/enabled" ;;
   restart) stop; sleep 1; start ;;
   status)
     running && echo jalan || echo berhenti

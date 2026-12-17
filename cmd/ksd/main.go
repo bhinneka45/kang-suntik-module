@@ -7,6 +7,8 @@ import (
 	"log"
 	"net"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"os/signal"
 	"syscall"
 
@@ -21,6 +23,7 @@ func main() {
 	check := flag.Bool("check", false, "periksa konfigurasi lalu keluar")
 	gid := flag.Int("gid", 0, "jalankan dengan GID ini agar dikecualikan iptables")
 	transparent := flag.Bool("transparent", false, "terima trafik belokan iptables")
+	mod := flag.String("mod", "/data/adb/modules/kang_suntik", "folder modul")
 	flag.Parse()
 
 	cfg, err := config.Load(*path)
@@ -44,6 +47,17 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	t := &tunnel.Tunnel{Cfg: cfg, KnownHost: *known}
+	dir := filepath.Dir(*known)
+	var last string
+	t.OnState = func(state, detail string) {
+		// Tulis ke file dan kirim notifikasi hanya saat status berubah.
+		os.WriteFile(filepath.Join(dir, "state"), []byte(state+"\n"+detail+"\n"), 0o600)
+		if state == last || state == "connecting" && last != "" {
+			return
+		}
+		last = state
+		exec.Command("sh", filepath.Join(*mod, "notify.sh"), state, detail).Start()
+	}
 	if *transparent {
 		if err := redirect.Serve(ctx, "127.0.0.1:12345", 1053, cfg.RemoteDNS, t.Dial); err != nil {
 			log.Fatalf("redirect: %v", err)

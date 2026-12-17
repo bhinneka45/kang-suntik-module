@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kang Suntik</title>
+<style>
+:root{color-scheme:dark light;--bg:#101418;--fg:#e6e9ec;--mut:#8b96a0;--card:#1a2027;--ln:#2b343d;--ok:#3fb86f;--bad:#e5534b;--acc:#4c9aff}
+@media(prefers-color-scheme:light){:root{--bg:#f4f6f8;--fg:#1b2127;--mut:#5d6872;--card:#fff;--ln:#d5dbe1}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif;padding:16px;max-width:560px;margin:auto}
+h1{font-size:20px;margin:4px 0 12px}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:14px;margin-bottom:12px}
+.st{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:600}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--mut)}
+.connected .dot{background:var(--ok)}.failed .dot{background:var(--bad)}.connecting .dot{background:var(--acc)}
+.det{color:var(--mut);font-size:13px;margin-top:4px;word-break:break-word}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,textarea{width:100%;box-sizing:border-box;background:var(--bg);color:var(--fg);border:1px solid var(--ln);border-radius:8px;padding:10px;font:14px ui-monospace,monospace}
+textarea{min-height:90px}
+.row{display:flex;gap:8px;margin-top:12px}
+button{flex:1;padding:12px;border:0;border-radius:10px;font-size:15px;font-weight:600;background:var(--acc);color:#fff}
+button.s{background:var(--ln);color:var(--fg)}button.d{background:var(--bad)}
+button:disabled{opacity:.5}
+pre{white-space:pre-wrap;word-break:break-word;font-size:12px;max-height:260px;overflow:auto;margin:0}
+#msg{min-height:18px;font-size:13px;color:var(--mut);margin-top:8px}
+</style></head><body>
+<h1>Kang Suntik</h1>
+<div class="card"><div id="st" class="st stopped"><span class="dot"></span><span id="stt">Memuat…</span></div>
+<div class="det" id="det"></div>
+<div class="row"><button id="go">Mulai</button><button id="stop" class="d">Matikan</button></div><div id="msg"></div></div>
+<div class="card"><b>Pengaturan</b>
+<label>Server (host:port@user:pass)</label><input id="server" autocapitalize="off" autocomplete="off" spellcheck="false">
+<label>Payload</label><textarea id="payload" spellcheck="false"></textarea>
+<label>Remote proxy (host:port, kosongkan jika tidak ada)</label><input id="proxy" autocapitalize="off">
+<label>DNS lewat tunnel</label><input id="remote_dns">
+<label>Keepalive (detik, minimal 15)</label><input id="keepalive" type="number" min="15">
+<div class="row"><button id="save" class="s">Simpan</button><button id="saverun">Simpan &amp; mulai ulang</button></div></div>
+<div class="card"><b>Log</b><div class="row"><button class="s" id="rl">Muat log</button></div><pre id="log"></pre></div>
+<script>
+const MOD="/data/adb/modules/kang_suntik", DATA="/data/adb/kang-suntik", CFG=DATA+"/config.json";
+const $=id=>document.getElementById(id);
+let n=0;
+function sh(cmd){return new Promise((res,rej)=>{
+  if(!window.ksu){rej(new Error("Buka dari KernelSU"));return}
+  const cb="_cb"+(n++);
+  window[cb]=(code,out,err)=>{delete window[cb];code===0?res(out):rej(new Error(err||out||"kode "+code))};
+  ksu.exec(cmd,"{}",cb)})}
+const q=s=>"'"+s.replace(/'/g,"'\\''")+"'";
+const b64=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const names={connected:"Tersambung",connecting:"Menyambung…",failed:"Gagal / terputus",stopped:"Mati"};
+async function refresh(){
+  try{
+    const [s,run]=await Promise.all([sh(`sh ${MOD}/ksctl state`),sh(`sh ${MOD}/ksctl status | head -1`)]);
+    const [state,...d]=s.trim().split("\n");
+    const on=run.trim()==="jalan"; const k=on?state:"stopped";
+    $("st").className="st "+k;$("stt").textContent=names[k]||k;$("det").textContent=on?d.join(" "):"";
+  }catch(e){$("stt").textContent="Tidak terbaca";$("det").textContent=e.message}
+}
+async function load(){
+  try{const c=JSON.parse(await sh(`cat ${CFG}`));
+    for(const k of["server","payload","proxy","remote_dns","keepalive"])$(k).value=c[k]??""}catch(e){$("msg").textContent="Belum ada config: "+e.message}
+}
+async function save(){
+  let c={};try{c=JSON.parse(await sh(`cat ${CFG}`))}catch(_){}
+  Object.assign(c,{server:$("server").value.trim(),payload:$("payload").value,proxy:$("proxy").value.trim(),
+    remote_dns:$("remote_dns").value.trim()||"1.1.1.1:53",keepalive:parseInt($("keepalive").value)||60});
+  await sh(`echo ${b64(JSON.stringify(c,null,2))} | base64 -d > ${CFG}.new && chmod 600 ${CFG}.new && mv ${CFG}.new ${CFG}`);
+  $("msg").textContent="Tersimpan";
+}
+async function act(label,fn){
+  document.querySelectorAll("button").forEach(b=>b.disabled=true);$("msg").textContent=label+"…";
+  try{const o=await fn();$("msg").textContent=(o||label+" selesai").trim()}catch(e){$("msg").textContent="Gagal: "+e.message}
+  document.querySelectorAll("button").forEach(b=>b.disabled=false);refresh();
+}
+$("go").onclick=()=>act("Memulai",()=>sh(`sh ${MOD}/ksctl start`));
+$("stop").onclick=()=>act("Mematikan",()=>sh(`sh ${MOD}/ksctl stop`));
+$("save").onclick=()=>act("Menyimpan",save);
+$("saverun").onclick=()=>act("Menyimpan",async()=>{await save();return sh(`sh ${MOD}/ksctl restart`)});
+$("rl").onclick=async()=>{try{$("log").textContent=await sh(`sh ${MOD}/ksctl log`)}catch(e){$("log").textContent=e.message}};
+// Polling hanya saat halaman terlihat.
+let tm;function poll(){clearInterval(tm);if(!document.hidden){refresh();tm=setInterval(refresh,5000)}}
+document.addEventListener("visibilitychange",poll);
+load();poll();
+</script></body></html>

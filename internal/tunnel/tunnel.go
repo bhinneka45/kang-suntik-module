@@ -26,6 +26,7 @@ var errNotConnected = errors.New("belum tersambung")
 type Tunnel struct {
 	Cfg       *config.Config
 	KnownHost string // file sidik jari server (dipercaya saat pertama kali)
+	OnState   func(state, detail string) // connecting | connected | failed
 	client    atomic.Pointer[ssh.Client]
 }
 
@@ -115,12 +116,15 @@ func (t *Tunnel) Run(ctx context.Context) error {
 
 	wait := 2 * time.Second
 	for ctx.Err() == nil {
+		t.emit("connecting", "")
 		c, err := t.connect(ctx)
 		if err != nil {
+			t.emit("failed", err.Error())
 			log.Printf("gagal tersambung: %v (ulang dalam %v)", err, wait)
 		} else {
 			log.Printf("tersambung; SOCKS5 di %s", t.Cfg.Listen)
 			t.client.Store(c)
+			t.emit("connected", t.Cfg.Addr)
 			done := make(chan struct{})
 			go t.keepAlive(c, done)
 			stop := context.AfterFunc(ctx, func() { c.Close() })
@@ -130,6 +134,7 @@ func (t *Tunnel) Run(ctx context.Context) error {
 			close(done)
 			t.client.Store(nil)
 			log.Print("sambungan terputus")
+			t.emit("failed", "sambungan terputus")
 			if time.Since(started) > time.Minute {
 				wait = 2 * time.Second
 			}
@@ -145,6 +150,12 @@ func (t *Tunnel) Run(ctx context.Context) error {
 }
 
 // Dial membuka koneksi ke addr lewat sesi SSH yang sedang aktif.
+func (t *Tunnel) emit(state, detail string) {
+	if t.OnState != nil {
+		t.OnState(state, detail)
+	}
+}
+
 func (t *Tunnel) Dial(addr string) (net.Conn, error) {
 	cl := t.client.Load()
 	if cl == nil {
