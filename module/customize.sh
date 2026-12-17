@@ -7,3 +7,4 @@ chmod 600 "$DATA/config.json"
 set_perm "$MODPATH/ksd" 0 0 0755
 set_perm "$MODPATH/ksctl" 0 0 0755
 set_perm "$MODPATH/fw.sh" 0 0 0755
+set_perm "$MODPATH/notify.sh" 0 0 0755

@@ -25,7 +25,7 @@ var errNotConnected = errors.New("belum tersambung")
 
 type Tunnel struct {
 	Cfg       *config.Config
-	KnownHost string // file sidik jari server (dipercaya saat pertama kali)
+	KnownHost string                     // file sidik jari server (dipercaya saat pertama kali)
 	OnState   func(state, detail string) // connecting | connected | failed
 	client    atomic.Pointer[ssh.Client]
 }

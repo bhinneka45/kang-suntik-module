@@ -5,13 +5,15 @@ Modul KernelSU: tunnel SSH dengan payload dan remote proxy, tanpa aplikasi.
 ## Tahapan
 - [x] 1. Mesin koneksi (payload, proxy, SSH, SOCKS5 lokal, sambung ulang)
 - [x] 2. Seluruh trafik HP lewat tunnel (iptables, DNS, anti-bocor)
-- [ ] 3. WebUI KernelSU dan notifikasi
+- [x] 3. WebUI KernelSU dan notifikasi
 - [ ] 4. Hotspot, ping otomatis, uji baterai
 
 ## Pakai
 1. Unduh artifact `kang-suntik-module` dari tab Actions, pasang di KernelSU, reboot.
 2. Isi `/data/adb/kang-suntik/config.json`.
 3. `su -c "/data/adb/modules/kang_suntik/ksctl start"` (juga: `stop`, `status`, `log`).
+
+Kontrol juga lewat WebUI: KernelSU > Modul > Kang Suntik > buka. Notifikasi muncul saat status berubah (tersambung, gagal, dimatikan).
 
 ## Perilaku jaringan
 - TCP aplikasi dan DNS lewat tunnel. UDP lain (termasuk QUIC, telepon/game berbasis UDP) dan IPv6 ditolak.

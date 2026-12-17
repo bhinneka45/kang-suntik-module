@@ -34,6 +34,7 @@ case "$1" in
   start) start ;;
   stop) stop; sh "$MOD/notify.sh" stopped; rm -f "$DATA/enabled" ;;
   restart) stop; sleep 1; start ;;
+  state) cat "$DATA/state" 2>/dev/null || echo stopped ;;
   status)
     running && echo jalan || echo berhenti
     iptables -t nat -C OUTPUT -j KS_NAT 2>/dev/null && echo "pengalihan aktif" || echo "pengalihan mati" ;;
