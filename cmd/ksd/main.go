@@ -17,6 +17,9 @@ import (
 	"github.com/bhinneka45/kang-suntik-module/internal/tunnel"
 )
 
+// Diisi saat build: -ldflags "-X main.version=..."
+var version = "dev"
+
 func main() {
 	path := flag.String("config", "/data/adb/kang-suntik/config.json", "file konfigurasi")
 	known := flag.String("known", "/data/adb/kang-suntik/known_host", "file sidik jari server")
@@ -26,6 +29,7 @@ func main() {
 	mod := flag.String("mod", "/data/adb/modules/kang_suntik", "folder modul")
 	flag.Parse()
 
+	log.Printf("ksd versi %s mulai", version)
 	cfg, err := config.Load(*path)
 	if err != nil {
 		log.Fatalf("konfigurasi: %v", err)

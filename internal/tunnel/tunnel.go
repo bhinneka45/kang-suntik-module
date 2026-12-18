@@ -139,22 +139,21 @@ func (t *Tunnel) Run(ctx context.Context) error {
 			t.emit("failed", err.Error())
 			log.Printf("gagal tersambung: %v (ulang dalam %v)", err, wait)
 		} else {
-			log.Printf("tersambung; SOCKS5 di %s", t.Cfg.Listen)
+			log.Printf("tersambung (server %s); SOCKS5 di %s", c.ServerVersion(), t.Cfg.Listen)
 			t.client.Store(c)
 			t.emit("connected", t.Cfg.Addr)
 			done := make(chan struct{})
 			go t.keepAlive(c, done)
 			stop := context.AfterFunc(ctx, func() { c.Close() })
 			started := time.Now()
-			c.Wait()
+			werr := c.Wait()
 			stop()
 			close(done)
 			t.client.Store(nil)
-			log.Print("sambungan terputus")
+			log.Printf("sambungan terputus setelah %v: %v", time.Since(started).Round(time.Second), werr)
 			t.emit("failed", "sambungan terputus")
-			if time.Since(started) > time.Minute {
-				wait = 2 * time.Second
-			}
+			// Sesi yang pernah berhasil: sambung ulang cepat, karena internet tertahan.
+			wait = 2 * time.Second
 		}
 		select {
 		case <-ctx.Done():

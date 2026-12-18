@@ -27,7 +27,7 @@ jobs:
           go build -o /tmp/ksd ./cmd/ksd
           sudo unshare -n env KS_SKIP_UIDS="1001 10600" timeout 120 python3 test/netns.py sh test/e2e.sh /tmp/ksd
       - name: Build arm64
-        run: CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o module/ksd ./cmd/ksd
+        run: CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.version=$(grep ^version= module/module.prop | cut -d= -f2)" -o module/ksd ./cmd/ksd
       - uses: actions/upload-artifact@v4
         with:
           name: kang-suntik-module
