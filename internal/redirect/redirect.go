@@ -8,14 +8,46 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
 
 type Dial func(addr string) (net.Conn, error)
+
+// Hitungan sejak daemon mulai, untuk melihat apa yang benar-benar sampai.
+var (
+	tcpIn, tcpOK, tcpFail atomic.Int64
+	dnsIn, dnsOK, dnsFail atomic.Int64
+	lastMu                sync.Mutex
+	lastTCP, lastDNS      string
+)
+
+func note(dst *string, what string, err error) {
+	lastMu.Lock()
+	*dst = time.Now().Format("15:04:05") + " " + what + ": " + err.Error()
+	lastMu.Unlock()
+}
+
+// Stats merangkum hitungan TCP dan DNS yang diterima daemon.
+func Stats() string {
+	lastMu.Lock()
+	defer lastMu.Unlock()
+	or := func(s string) string {
+		if s == "" {
+			return "-"
+		}
+		return s
+	}
+	return fmt.Sprintf("TCP dibelokkan ke daemon: %d (berhasil %d, gagal %d)\nTCP gagal terakhir: %s\nDNS diterima: %d (berhasil %d, gagal %d)\nDNS gagal terakhir: %s\n",
+		tcpIn.Load(), tcpOK.Load(), tcpFail.Load(), or(lastTCP),
+		dnsIn.Load(), dnsOK.Load(), dnsFail.Load(), or(lastDNS))
+}
 
 const (
 	soOriginalDst = 80
@@ -105,13 +137,28 @@ func originalDst(c *net.TCPConn) (string, error) {
 }
 
 func transparent(c net.Conn, dial Dial) {
+	tcpIn.Add(1)
 	dst, err := originalDst(c.(*net.TCPConn))
 	// Tujuan = diri sendiri berarti bukan koneksi belokan; tolak agar tidak berputar.
-	if err != nil || dst == c.LocalAddr().String() {
+	if err == nil && dst == c.LocalAddr().String() {
+		err = errors.New("tujuan sama dengan alamat daemon")
+	}
+	if err != nil {
+		tcpFail.Add(1)
+		note(&lastTCP, "tujuan asli", err)
 		c.Close()
 		return
 	}
-	forward(c, dst, dial)
+	forward(c, dst, func(a string) (net.Conn, error) {
+		r, err := dial(a)
+		if err != nil {
+			tcpFail.Add(1)
+			note(&lastTCP, a, err)
+		} else {
+			tcpOK.Add(1)
+		}
+		return r, err
+	})
 }
 
 func forward(c net.Conn, addr string, dial Dial) {
@@ -151,17 +198,25 @@ func serveUDP(u net.PacketConn, upstream string, dial Dial, sem chan struct{}) {
 		if err != nil || n < 12 {
 			continue
 		}
+		dnsIn.Add(1)
 		select {
 		case sem <- struct{}{}:
 		default:
-			continue // terlalu ramai; klien akan mengulang
+			dnsFail.Add(1)
+			note(&lastDNS, "antrean", errors.New("terlalu ramai"))
+			continue // klien akan mengulang
 		}
 		q := append([]byte(nil), buf[:n]...)
 		go func() {
 			defer func() { <-sem }()
-			if a, err := query(q, upstream, dial); err == nil {
-				u.WriteTo(a, from)
+			a, err := query(q, upstream, dial)
+			if err != nil {
+				dnsFail.Add(1)
+				note(&lastDNS, upstream, err)
+				return
 			}
+			dnsOK.Add(1)
+			u.WriteTo(a, from)
 		}()
 	}
 }

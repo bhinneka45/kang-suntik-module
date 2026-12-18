@@ -9,4 +9,4 @@ ssh-keygen -q -t ed25519 -N '' -f "$D/key"
 cat > "$D/config.json" <<JSON
 {"server":"127.0.0.1:2222@kstest:kstest-pw","payload":"","remote_dns":"203.0.113.53:53"}
 JSON
-exec "$1" -config "$D/config.json" -known "$D/known" -gid 23333 -transparent
+exec "$1" -config "$D/config.json" -known "$D/known" -gid 23333 -transparent -stats /tmp/ks_stats_e2e

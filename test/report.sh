@@ -14,7 +14,7 @@ printf '%s' '{
 echo "2026/12/18 baris-log-uji" > "$KS_DATA/ksd.log"
 echo "OK    1. contoh diagnosa" > "$KS_DATA/diag.txt"
 printf 'connected\nserver-uji\n' > "$KS_DATA/state"
-for c in iptables getprop dumpsys; do printf '#!/bin/sh\nexit 1\n' > "$T/bin/$c"; chmod +x "$T/bin/$c"; done
+for c in iptables ip6tables getprop dumpsys settings ping ip; do printf '#!/bin/sh\nexit 1\n' > "$T/bin/$c"; chmod +x "$T/bin/$c"; done
 # sed ketat: tanpa ekstensi GNU (seperti sed bawaan Android)
 REALSED=$(command -v sed)
 printf '#!/bin/sh\nexec %s --posix "$@"\n' "$REALSED" > "$T/bin/sed"; chmod +x "$T/bin/sed"
@@ -27,4 +27,30 @@ done
 for secret in sandi-rahasia-123 rahasia.example bug.example 10.9.9.9; do
   echo "$OUT" | grep -q -- "$secret" && { echo "GAGAL laporan membocorkan: $secret"; exit 1; }
 done
+for want in "== statistik daemon ==" "== jaringan Android ==" "== uji jalur aplikasi terakhir ==" "(daemon tidak jalan)"; do
+  echo "$OUT" | grep -q -F -- "$want" || { echo "GAGAL laporan tidak memuat: $want"; echo "$OUT"; exit 1; }
+done
 echo "LULUS laporan"
+
+# Daemon tiruan yang menjawab SIGUSR1 dengan menulis statistik, dan ksd tiruan untuk -probe.
+printf '#!/bin/sh\necho "OK    1. probe-tiruan"\n' > "$T/mod/ksd"; chmod +x "$T/mod/ksd"
+sh -c 'trap "echo statistik-tiruan > $KS_DATA/stats" USR1; while :; do sleep 0.2; done' ksd &
+FAKE=$!; trap 'kill $FAKE 2>/dev/null; rm -rf "$T"' EXIT
+echo $FAKE > "$KS_DATA/ksd.pid"
+sleep 1
+# Tanpa jawaban DNS dari sistem: harus gagal dengan pesan, tanpa menggantung.
+AT0=$(PATH="$T/bin:$PATH" sh "$T/mod/ksctl" apptest)
+echo "$AT0" | grep -q "GAGAL DNS connectivitycheck.gstatic.com" || { echo "GAGAL pesan DNS sistem"; echo "$AT0"; exit 1; }
+printf '#!/bin/sh\necho "PING x (203.0.113.7) 56(84) bytes of data."\n' > "$T/bin/ping"
+printf '#!/bin/sh\ncat >/dev/null; echo "HTTP/1.1 204 No Content"\n' > "$T/bin/nc"
+chmod +x "$T/bin/ping" "$T/bin/nc"
+AT=$(PATH="$T/bin:$PATH" sh "$T/mod/ksctl" apptest)
+for want in "probe-tiruan" "Jalur aplikasi: LULUS" "statistik-tiruan" "OK    DNS connectivitycheck.gstatic.com -> 203.0.113.7" "OK    HTTP connectivitycheck.gstatic.com -> HTTP/1.1 204"; do
+  echo "$AT" | grep -q -- "$want" || { echo "GAGAL apptest tidak memuat: $want"; echo "$AT"; exit 1; }
+done
+[ -s "$KS_DATA/apptest.txt" ] || { echo "GAGAL apptest.txt tidak tersimpan"; exit 1; }
+OUT=$(PATH="$T/bin:$PATH" sh "$T/mod/ksctl" report)
+for want in "statistik-tiruan" "probe-tiruan"; do
+  echo "$OUT" | grep -q -- "$want" || { echo "GAGAL laporan (daemon jalan) tidak memuat: $want"; echo "$OUT"; exit 1; }
+done
+echo "LULUS apptest"

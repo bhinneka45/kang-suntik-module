@@ -15,12 +15,18 @@ Modul KernelSU: tunnel SSH dengan payload dan remote proxy, tanpa aplikasi.
 
 Tombol **Salin laporan lengkap** di WebUI (atau `ksctl report`) menyusun status, config tersamar, diagnosa terakhir, dan log untuk dibagikan.
 
+## Kalau aplikasi tidak bisa online
+1. Tekan **Mulai**, tunggu status Tersambung.
+2. Tekan **Uji jalur aplikasi**: menguji DNS dan HTTP lewat jalur yang sama dengan aplikasi (termasuk alamat pengecek internet Android) dan menampilkan jumlah paket yang sampai ke daemon.
+3. Tekan **Salin laporan lengkap**: memuat hasil uji itu, statistik daemon, status validasi jaringan Android, pengaturan DNS pribadi, dan rute. Tempel di chat.
+
 Kontrol juga lewat WebUI: KernelSU > Modul > Kang Suntik > buka. Notifikasi muncul saat status berubah (tersambung, gagal, dimatikan).
 
 ## Perilaku jaringan
 - TCP aplikasi dan DNS lewat tunnel. UDP lain (termasuk QUIC, telepon/game berbasis UDP) dan IPv6 ditolak.
 - Kalau tunnel putus, internet ikut putus sampai tersambung lagi. `ksctl stop` atau reboot (setelah stop) memulihkan.
-- Tidak lewat tunnel: jaringan lokal, ping, layanan sistem selain DNS, radio/IMS.
+- TCP milik sistem Android (uid 1000 dan pengecek koneksi 1073) ikut lewat tunnel supaya jaringan dinilai "ada internet". UDP dan IPv6 mereka tidak disentuh.
+- Tidak lewat tunnel: jaringan lokal, ping, UDP layanan sistem, radio/IMS.
 - Hotspot belum lewat tunnel (tahap 4).
 
 Pencarian alamat proxy/server memakai DNS operator yang sedang aktif lebih dulu, lalu `dns` di config, lalu cache terakhir yang berhasil. Mengisi proxy dengan alamat IP menghindari DNS sama sekali.

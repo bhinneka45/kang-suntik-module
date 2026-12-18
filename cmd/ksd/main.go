@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/bhinneka45/kang-suntik-module/internal/config"
+	"github.com/bhinneka45/kang-suntik-module/internal/probe"
 	"github.com/bhinneka45/kang-suntik-module/internal/redirect"
 	"github.com/bhinneka45/kang-suntik-module/internal/resolve"
 	"github.com/bhinneka45/kang-suntik-module/internal/tunnel"
@@ -31,7 +32,20 @@ func main() {
 	transparent := flag.Bool("transparent", false, "terima trafik belokan iptables")
 	mod := flag.String("mod", "/data/adb/modules/kang_suntik", "folder modul")
 	selftest := flag.Bool("selftest", false, "uji tiap tahap koneksi lalu keluar")
+	statsFile := flag.String("stats", "", "file statistik (bawaan: di folder data)")
+	probeMode := flag.Bool("probe", false, "uji jalur aplikasi (tanpa dikecualikan dari iptables) lalu keluar")
+	probeDNS := flag.String("probe-dns", "8.8.8.8:53", "server DNS untuk -probe")
+	probeIP := flag.String("probe-ip", "1.1.1.1", "alamat IP polos untuk -probe")
 	flag.Parse()
+
+	if *probeMode {
+		o := probe.Default(*probeIP)
+		o.DNS = *probeDNS
+		if !probe.Run(os.Stdout, o) {
+			os.Exit(1)
+		}
+		return
+	}
 
 	cfg, err := config.Load(*path)
 	if err != nil {
@@ -66,6 +80,18 @@ func main() {
 		},
 	}
 	t := &tunnel.Tunnel{Cfg: cfg, KnownHost: *known, Lookup: res.Lookup}
+	// SIGUSR1 menulis statistik ke file; tanpa sinyal tidak ada kerja tambahan.
+	sp := *statsFile
+	if sp == "" {
+		sp = filepath.Join(filepath.Dir(*known), "stats")
+	}
+	usr := make(chan os.Signal, 1)
+	signal.Notify(usr, syscall.SIGUSR1)
+	go func() {
+		for range usr {
+			os.WriteFile(sp, []byte(redirect.Stats()), 0o600)
+		}
+	}()
 	if *selftest {
 		if !t.SelfTest(ctx, os.Stdout) {
 			os.Exit(1)

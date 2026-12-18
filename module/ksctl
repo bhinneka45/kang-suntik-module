@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Pemakaian: ksctl start|stop|restart|status|log|diag|report
+# Pemakaian: ksctl start|stop|restart|status|log|diag|apptest|report
 MOD=${0%/*}
 DATA=${KS_DATA:-/data/adb/kang-suntik}
 PID=$DATA/ksd.pid
@@ -50,10 +50,75 @@ report() {
   echo "-- IPv4 filter"; iptables -L KS_OUT -n -v -x 2>&1 | head -n 30
   echo "-- IPv6 nat"; ip6tables -t nat -L KS_NAT -n -v -x 2>&1 | head -n 15
   echo "-- IPv6 filter"; ip6tables -L KS_OUT -n -v -x 2>&1 | head -n 20
+  echo "== statistik daemon =="
+  stats | tail -n +2
+  echo "== jaringan Android =="
+  netinfo
+  echo "== uji jalur aplikasi terakhir =="
+  cat "$DATA/apptest.txt" 2>/dev/null || echo "(belum pernah dijalankan)"
   echo "== diagnosa terakhir =="
   cat "$DATA/diag.txt" 2>/dev/null || echo "(belum pernah dijalankan)"
   echo "== log (300 baris terakhir) =="
   tail -n 300 "$LOG" 2>/dev/null
+}
+
+tout() { if command -v timeout >/dev/null 2>&1; then timeout "$@"; else shift; "$@"; fi; }
+
+# Menguji jalur aplikasi sungguhan: dijalankan sebagai root (yang ikut dibelokkan
+# seperti aplikasi), tanpa dikecualikan dari aturan jaringan.
+apptest() {
+  echo "Uji jalur aplikasi ($(date))"
+  if ! running; then
+    echo "GAGAL: tunnel belum jalan. Tekan Mulai dulu."; return 1
+  fi
+  iptables -t nat -C OUTPUT -j KS_NAT 2>/dev/null || echo "PERHATIAN: aturan pengalihan mati, uji ini lewat jalur langsung."
+  i=0
+  while [ "$i" -lt 20 ] && ! grep -q '^connected' "$DATA/state" 2>/dev/null; do sleep 1; i=$((i+1)); done
+  echo "state tunnel: $(head -n 1 "$DATA/state" 2>/dev/null)"
+  "$MOD/ksd" -probe 2>&1 && echo "Jalur aplikasi: LULUS" || echo "Jalur aplikasi: ADA YANG GAGAL"
+  # Alat bawaan Android (bionic) memakai jalur jaringan yang sama dengan aplikasi
+  # (penandaan jaringan oleh sistem), berbeda dari ksd yang statis.
+  echo "-- lewat alat bawaan Android (seperti aplikasi)"
+  H=connectivitycheck.gstatic.com
+  IP=$(ping -4 -c 1 -W 4 "$H" 2>&1 | grep -o '([0-9][0-9.]*)' | tr -d '()' | head -n 1)
+  if [ -z "$IP" ]; then
+    echo "GAGAL DNS $H lewat resolver sistem: tidak ada jawaban"
+  else
+    echo "OK    DNS $H -> $IP lewat resolver sistem"
+    R=$(printf 'GET /generate_204 HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n' "$H" | tout 15 nc -w 8 "$IP" 80 2>&1 | head -n 1)
+    case "$R" in
+      HTTP/*) echo "OK    HTTP $H -> $R" ;;
+      *) echo "GAGAL HTTP $H di $IP:80 lewat nc: ${R:-tidak ada balasan}" ;;
+    esac
+  fi
+  echo "-- paket yang cocok aturan pengalihan"
+  iptables -t nat -L KS_NAT -n -v -x 2>&1 | head -n 30
+  stats
+}
+
+# Minta daemon menulis statistiknya (SIGUSR1) lalu tampilkan.
+stats() {
+  echo "-- statistik daemon"
+  rm -f "$DATA/stats"
+  if ! running; then echo "(daemon tidak jalan)"; return 0; fi
+  kill -USR1 "$(cat "$PID")" 2>/dev/null
+  i=0
+  while [ "$i" -lt 5 ] && [ ! -s "$DATA/stats" ]; do sleep 1; i=$((i+1)); done
+  cat "$DATA/stats" 2>/dev/null || echo "(daemon tidak menjawab)"
+}
+
+# Ringkasan keadaan jaringan Android, untuk mencari kenapa aplikasi tidak mau online.
+netinfo() {
+  echo "captive_portal_mode: $(settings get global captive_portal_mode 2>&1)"
+  echo "private_dns_mode: $(settings get global private_dns_mode 2>&1) $(settings get global private_dns_specifier 2>&1)"
+  if ip6tables -t nat -S >/dev/null 2>&1; then echo "ip6tables nat: ada"; else echo "ip6tables nat: tidak ada"; fi
+  echo "-- jaringan aktif (cari VALIDATED)"
+  dumpsys connectivity 2>/dev/null | grep -o 'Transports: [A-Z_|,]* Capabilities: [A-Z_&0-9]*' | sort -u | head -n 10
+  echo "-- rute"
+  ip route get 8.8.8.8 2>&1 | head -n 2
+  ip -6 route get 2606:4700::1111 2>&1 | head -n 2
+  echo "-- ip rule"
+  ip rule 2>&1 | head -n 30
 }
 
 stop() {
@@ -73,9 +138,10 @@ case "$1" in
       "$MOD/ksd" -mod "$MOD" -gid $GID -selftest 2>&1
       echo "Selesai. Jalankan ksctl start untuk menyambung lagi."
     } | tee "$DATA/diag.txt" ;;
+  apptest) apptest | tee "$DATA/apptest.txt" ;;
   report) report ;;
   state) cat "$DATA/state" 2>/dev/null || echo stopped ;;
   status) status ;;
   log) if [ "$2" = all ]; then cat "$LOG" 2>/dev/null; else tail -n 50 "$LOG" 2>/dev/null; fi ;;
-  *) echo "pemakaian: $0 start|stop|restart|status|log|diag|report"; exit 1 ;;
+  *) echo "pemakaian: $0 start|stop|restart|status|log|diag|apptest|report"; exit 1 ;;
 esac

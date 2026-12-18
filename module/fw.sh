@@ -7,6 +7,9 @@ DNS_PORT=1053
 SKIP_UIDS=${KS_SKIP_UIDS:-1001}
 # Yang dipaksa: root (termasuk DNS milik sistem) dan aplikasi.
 UIDS="0 10000-2147483647"
+# TCP-nya saja untuk 1000 (system) dan 1073 (network_stack): pengecekan
+# "internet jalan?" milik Android harus lewat tunnel agar jaringan dianggap valid.
+TCP_UIDS="0 1000 1073 10000-2147483647"
 PRIVATE4="0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 255.255.255.255/32"
 PRIVATE6="::1/128 fe80::/10 fc00::/7 ff00::/8"
 
@@ -40,15 +43,17 @@ up4() {
   ip4 -t nat -A KS_NAT -p udp --dport 53 -j REDIRECT --to-ports $DNS_PORT || return 1
   ip4 -t nat -A KS_NAT -p tcp --dport 53 -j REDIRECT --to-ports $DNS_PORT || return 1
   for n in $PRIVATE4; do ip4 -t nat -A KS_NAT -d "$n" -j RETURN || return 1; done
-  for u in $UIDS; do
+  for u in $TCP_UIDS; do
     ip4 -t nat -A KS_NAT -p tcp -m owner --uid-owner "$u" -j REDIRECT --to-ports $TCP_PORT || return 1
   done
 
   ip4 -N KS_OUT && ip4 -A KS_OUT -d 127.0.0.0/8 -j RETURN && exempt ip4 filter KS_OUT "$1" || return 1
   for n in $PRIVATE4; do ip4 -A KS_OUT -d "$n" -j RETURN || return 1; done
-  for u in $UIDS; do
+  for u in $TCP_UIDS; do
     # Koneksi TCP lama (dibuat sebelum aktif) diputus agar tersambung ulang lewat tunnel.
     ip4 -A KS_OUT -p tcp -m conntrack --ctdir ORIGINAL -m owner --uid-owner "$u" -j REJECT --reject-with tcp-reset || return 1
+  done
+  for u in $UIDS; do
     ip4 -A KS_OUT -p udp -m conntrack --ctdir ORIGINAL -m owner --uid-owner "$u" -j REJECT || return 1
   done
   ip4 -t nat -I OUTPUT -j KS_NAT && ip4 -I OUTPUT -j KS_OUT
@@ -64,8 +69,10 @@ up6() {
   fi
   ip6 -N KS_OUT && ip6 -A KS_OUT -d ::1/128 -j RETURN && exempt ip6 filter KS_OUT "$1" || return 1
   for n in $PRIVATE6; do ip6 -A KS_OUT -d "$n" -j RETURN || return 1; done
-  for u in $UIDS; do
+  for u in $TCP_UIDS; do
     ip6 -A KS_OUT -p tcp -m conntrack --ctdir ORIGINAL -m owner --uid-owner "$u" -j REJECT --reject-with tcp-reset || return 1
+  done
+  for u in $UIDS; do
     ip6 -A KS_OUT -m conntrack --ctdir ORIGINAL -m owner --uid-owner "$u" -j REJECT || return 1
   done
   ip6 -I OUTPUT -j KS_OUT
