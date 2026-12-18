@@ -21,4 +21,6 @@ Kontrol juga lewat WebUI: KernelSU > Modul > Kang Suntik > buka. Notifikasi munc
 - Tidak lewat tunnel: jaringan lokal, ping, layanan sistem selain DNS, radio/IMS.
 - Hotspot belum lewat tunnel (tahap 4).
 
+Pencarian alamat proxy/server memakai DNS operator yang sedang aktif lebih dulu, lalu `dns` di config, lalu cache terakhir yang berhasil. Mengisi proxy dengan alamat IP menghindari DNS sama sekali.
+
 Jangan simpan akun SSH di repo ini.

@@ -44,7 +44,7 @@ func serve(t *testing.T, reply string) string {
 
 func TestDialSkipsHTTPReplies(t *testing.T) {
 	p := serve(t, "HTTP/1.1 301 Moved\r\n\r\nHTTP/1.1 101 Switching\r\n\r\nSSH-2.0-uji\r\n")
-	c, err := Dial(context.Background(), "a.test:80", p, "GET / HTTP/1.1[crlf][crlf]")
+	c, err := Dial(context.Background(), "a.test:80", p, "GET / HTTP/1.1[crlf][crlf]", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestDialSkipsHTTPReplies(t *testing.T) {
 
 func TestDialReportsStatus(t *testing.T) {
 	p := serve(t, "HTTP/1.1 403 Forbidden\r\n\r\n")
-	_, err := Dial(context.Background(), "a.test:80", p, "GET / HTTP/1.1[crlf][crlf]")
+	_, err := Dial(context.Background(), "a.test:80", p, "GET / HTTP/1.1[crlf][crlf]", nil)
 	if err == nil || !strings.Contains(err.Error(), "403") {
 		t.Fatalf("%v", err)
 	}

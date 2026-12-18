@@ -29,14 +29,42 @@ func Expand(payload, addr string) []string {
 	return strings.Split(r.Replace(payload), "[split]")
 }
 
+// Lookup mencari alamat IP sebuah nama (boleh nil: pakai resolver bawaan).
+type Lookup func(ctx context.Context, host string) (ips []string, via string, err error)
+
+func dialTarget(ctx context.Context, target string, lookup Lookup) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(target)
+	if err != nil {
+		return nil, err
+	}
+	ips := []string{host}
+	if lookup != nil && net.ParseIP(host) == nil {
+		if ips, _, err = lookup(ctx, host); err != nil {
+			return nil, err
+		}
+	}
+	d := net.Dialer{Timeout: 8 * time.Second}
+	var last error
+	for i, ip := range ips {
+		if i == 3 {
+			break
+		}
+		c, err := d.DialContext(ctx, "tcp", net.JoinHostPort(ip, port))
+		if err == nil {
+			return c, nil
+		}
+		last = err
+	}
+	return nil, last
+}
+
 // Dial terhubung ke proxy (atau langsung ke server) dan menjalankan payload.
-func Dial(ctx context.Context, addr, proxy, payload string) (net.Conn, error) {
+func Dial(ctx context.Context, addr, proxy, payload string, lookup Lookup) (net.Conn, error) {
 	target := addr
 	if proxy != "" {
 		target = proxy
 	}
-	d := net.Dialer{Timeout: 15 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", target)
+	conn, err := dialTarget(ctx, target, lookup)
 	if err != nil {
 		return nil, err
 	}

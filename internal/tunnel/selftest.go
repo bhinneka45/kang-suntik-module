@@ -38,20 +38,28 @@ func (t *Tunnel) SelfTest(ctx context.Context, w io.Writer) bool {
 	}
 	fmt.Fprintf(w, "Mode: %s, payload: %v\n", mode, cfg.Payload != "")
 
-	host, _, _ := net.SplitHostPort(target)
+	host, port, _ := net.SplitHostPort(target)
+	dest := target
 	if net.ParseIP(host) == nil {
-		rctx, cancel := context.WithTimeout(ctx, 8*time.Second)
-		ips, err := net.DefaultResolver.LookupHost(rctx, host)
-		cancel()
-		if !step("1. cari alamat tujuan lewat DNS "+cfg.DNS, err, strings.Join(ips, ",")) {
-			fmt.Fprintln(w, "      Saran: isi remote proxy/server dengan alamat IP, atau ganti \"dns\" di config dengan DNS operator.")
+		var ips []string
+		var via string
+		var err error
+		if t.Lookup != nil {
+			ips, via, err = t.Lookup(ctx, host)
+		} else {
+			ips, err = net.DefaultResolver.LookupHost(ctx, host)
+			via = "sistem"
+		}
+		if !step("1. cari alamat tujuan lewat DNS ("+via+")", err, strings.Join(ips, ",")) {
+			fmt.Fprintln(w, "      Saran: isi remote proxy/server dengan alamat IP.")
 			return false
 		}
+		dest = net.JoinHostPort(ips[0], port)
 	} else {
 		step("1. alamat tujuan sudah berupa IP, DNS tidak perlu", nil, "")
 	}
 
-	c, err := net.DialTimeout("tcp", target, 10*time.Second)
+	c, err := net.DialTimeout("tcp", dest, 10*time.Second)
 	if err == nil {
 		c.Close()
 	}
@@ -59,7 +67,7 @@ func (t *Tunnel) SelfTest(ctx context.Context, w io.Writer) bool {
 		return false
 	}
 
-	conn, err := transport.Dial(ctx, cfg.Addr, cfg.Proxy, cfg.Payload)
+	conn, err := transport.Dial(ctx, cfg.Addr, cfg.Proxy, cfg.Payload, t.Lookup)
 	if !step("3. payload terkirim dan banner SSH diterima", err, "") {
 		return false
 	}

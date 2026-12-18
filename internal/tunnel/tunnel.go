@@ -27,6 +27,7 @@ type Tunnel struct {
 	Cfg       *config.Config
 	KnownHost string                     // file sidik jari server (dipercaya saat pertama kali)
 	OnState   func(state, detail string) // connecting | connected | failed
+	Lookup    transport.Lookup
 	client    atomic.Pointer[ssh.Client]
 }
 
@@ -50,7 +51,7 @@ func (t *Tunnel) hostKey(_ string, _ net.Addr, key ssh.PublicKey) error {
 }
 
 func (t *Tunnel) connect(ctx context.Context) (*ssh.Client, error) {
-	conn, err := transport.Dial(ctx, t.Cfg.Addr, t.Cfg.Proxy, t.Cfg.Payload)
+	conn, err := transport.Dial(ctx, t.Cfg.Addr, t.Cfg.Proxy, t.Cfg.Payload, t.Lookup)
 	if err != nil {
 		return nil, err
 	}

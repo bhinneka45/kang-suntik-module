@@ -10,10 +10,13 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/bhinneka45/kang-suntik-module/internal/config"
 	"github.com/bhinneka45/kang-suntik-module/internal/redirect"
+	"github.com/bhinneka45/kang-suntik-module/internal/resolve"
 	"github.com/bhinneka45/kang-suntik-module/internal/tunnel"
 )
 
@@ -51,7 +54,18 @@ func main() {
 	}}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	t := &tunnel.Tunnel{Cfg: cfg, KnownHost: *known}
+	// DNS operator yang sedang aktif lebih dulu (selalu boleh lewat, juga saat
+	// kuota utama habis), lalu DNS dari config; hasil terakhir disimpan sebagai cadangan.
+	res := &resolve.Resolver{
+		CacheFile: filepath.Join(filepath.Dir(*known), "dns_cache.json"),
+		Servers: func() []string {
+			c, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			b, _ := exec.CommandContext(c, "sh", filepath.Join(*mod, "dns.sh")).Output()
+			return append(strings.Fields(string(b)), cfg.DNS)
+		},
+	}
+	t := &tunnel.Tunnel{Cfg: cfg, KnownHost: *known, Lookup: res.Lookup}
 	if *selftest {
 		if !t.SelfTest(ctx, os.Stdout) {
 			os.Exit(1)
