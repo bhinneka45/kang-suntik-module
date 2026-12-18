@@ -36,6 +36,15 @@ func Load(path string) (*Config, error) {
 
 func (c *Config) parse() error {
 	// Password boleh mengandung '@' atau ':', jadi potong di pemisah pertama.
+	if c.Listen == "" {
+		c.Listen = "127.0.0.1:1080"
+	}
+	if c.DNS == "" {
+		c.DNS = "8.8.8.8:53"
+	}
+	if c.RemoteDNS == "" {
+		c.RemoteDNS = "1.1.1.1:53"
+	}
 	addr, cred, ok := strings.Cut(c.Server, "@")
 	if !ok {
 		return errors.New("server harus berformat host:port@user:pass")

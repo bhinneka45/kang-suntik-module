@@ -47,7 +47,11 @@ func TestEndToEnd(t *testing.T) {
 		if err != nil {
 			return
 		}
-		go ssh.DiscardRequests(reqs)
+		// Seperti server asli yang tidak menjawab permintaan global.
+		go func() {
+			for range reqs {
+			}
+		}()
 		for nc := range chans {
 			ch, r, err := nc.Accept()
 			if err != nil {
@@ -72,7 +76,7 @@ func TestEndToEnd(t *testing.T) {
 	free.Close()
 
 	tun := &Tunnel{
-		Cfg:       &config.Config{Addr: server, User: "u", Pass: "p", Listen: socksAddr, KeepAlive: 60},
+		Cfg:       &config.Config{Addr: server, User: "u", Pass: "p", Listen: socksAddr, KeepAlive: 1},
 		KnownHost: filepath.Join(t.TempDir(), "known"),
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -83,6 +87,13 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatal("tidak tersambung")
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+
+	// Dengan keepalive 1 detik dan server bisu, sambungan harus tetap hidup.
+	first := tun.client.Load()
+	time.Sleep(3 * time.Second)
+	if tun.client.Load() != first || !alive(first) {
+		t.Fatal("sambungan diputus padahal server hidup")
 	}
 
 	c, err := net.Dial("tcp", socksAddr)

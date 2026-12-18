@@ -68,7 +68,30 @@ func (t *Tunnel) connect(ctx context.Context) (*ssh.Client, error) {
 	return ssh.NewClient(c, chans, reqs), nil
 }
 
-// keepAlive menutup sesi jika server tidak menjawab.
+// alive membuka kanal ke port lokal server. Server wajib membalas (berhasil
+// atau ditolak), jadi ini bukti sambungan hidup tanpa bergantung pada
+// permintaan global yang tidak dijawab semua server.
+func alive(c *ssh.Client) bool {
+	res := make(chan bool, 1)
+	go func() {
+		ch, err := c.Dial("tcp", "127.0.0.1:1")
+		if err == nil {
+			ch.Close()
+			res <- true
+			return
+		}
+		var oe *ssh.OpenChannelError
+		res <- errors.As(err, &oe)
+	}()
+	select {
+	case ok := <-res:
+		return ok
+	case <-time.After(15 * time.Second):
+		return false
+	}
+}
+
+// keepAlive menutup sesi jika server dua kali tidak menjawab.
 func (t *Tunnel) keepAlive(c *ssh.Client, done <-chan struct{}) {
 	tick := time.NewTicker(time.Duration(t.Cfg.KeepAlive) * time.Second)
 	defer tick.Stop()
@@ -78,21 +101,15 @@ func (t *Tunnel) keepAlive(c *ssh.Client, done <-chan struct{}) {
 			return
 		case <-tick.C:
 		}
-		res := make(chan error, 1)
-		go func() {
-			_, _, err := c.SendRequest("keepalive@openssh.com", true, nil)
-			res <- err
-		}()
-		select {
-		case err := <-res:
-			if err == nil {
-				continue
-			}
-		case <-time.After(15 * time.Second):
-		case <-done:
-			return
+		if alive(c) || alive(c) {
+			continue
 		}
-		c.Close()
+		select {
+		case <-done:
+		default:
+			log.Print("server tidak menjawab")
+			c.Close()
+		}
 		return
 	}
 }
