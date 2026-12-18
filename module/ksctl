@@ -40,12 +40,16 @@ report() {
   echo "state: $(tr '\n' ' ' < "$DATA/state" 2>/dev/null)"
   echo "== config (disamarkan) =="
   sed -e 's/"server": *"[^"]*"/"server": "(disamarkan)"/' \
-      -e 's/"payload": *"[^"]\+"/"payload": "(terisi, disamarkan)"/' \
-      -e 's/"proxy": *"[^"]\+"/"proxy": "(terisi, disamarkan)"/' "$DATA/config.json" 2>&1
+      -e 's/"payload": *"[^"][^"]*"/"payload": "(terisi, disamarkan)"/' \
+      -e 's/"proxy": *"[^"][^"]*"/"proxy": "(terisi, disamarkan)"/' "$DATA/config.json" 2>&1
+  echo
   echo "== DNS operator =="
   sh "$MOD/dns.sh"
-  echo "== aturan jaringan =="
-  iptables -t nat -S KS_NAT 2>&1 | head -n 40
+  echo "== aturan jaringan (kolom pertama = jumlah paket yang cocok) =="
+  echo "-- IPv4 nat"; iptables -t nat -L KS_NAT -n -v -x 2>&1 | head -n 30
+  echo "-- IPv4 filter"; iptables -L KS_OUT -n -v -x 2>&1 | head -n 30
+  echo "-- IPv6 nat"; ip6tables -t nat -L KS_NAT -n -v -x 2>&1 | head -n 15
+  echo "-- IPv6 filter"; ip6tables -L KS_OUT -n -v -x 2>&1 | head -n 20
   echo "== diagnosa terakhir =="
   cat "$DATA/diag.txt" 2>/dev/null || echo "(belum pernah dijalankan)"
   echo "== log (300 baris terakhir) =="
