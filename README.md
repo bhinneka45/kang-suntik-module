@@ -9,7 +9,7 @@ Modul KernelSU: tunnel SSH dengan payload dan remote proxy, tanpa aplikasi.
 - [ ] 4. Hotspot, ping otomatis, uji baterai
 
 ## Pakai
-1. Unduh artifact `kang-suntik-module` dari tab Actions, pasang di KernelSU, reboot.
+1. Pasang zip dari [Releases](../../releases/latest) (update berikutnya muncul langsung di KernelSU > Modul > Perbarui), tanpa reboot.
 2. Isi `/data/adb/kang-suntik/config.json`.
 3. `su -c "/data/adb/modules/kang_suntik/ksctl start"` (juga: `stop`, `status`, `log`).
 

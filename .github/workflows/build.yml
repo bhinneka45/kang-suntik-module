@@ -1,7 +1,7 @@
 name: build
 on: [push, workflow_dispatch]
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -37,3 +37,17 @@ jobs:
           name: kang-suntik-module
           path: module/
           if-no-files-found: error
+      - name: Rilis untuk update langsung dari KernelSU
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep ^version= module/module.prop | cut -d= -f2)
+          C=$(grep ^versionCode= module/module.prop | cut -d= -f2)
+          TAG="v$V"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "rilis $TAG sudah ada"; exit 0; fi
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/$TAG"
+          (cd module && zip -qr "../kang-suntik-$V.zip" .)
+          git log -1 --format='%B' | grep -v '^Co-Authored-By\|^Claude-Session' > CHANGELOG.md
+          printf '{"version":"%s","versionCode":%s,"zipUrl":"%s/kang-suntik-%s.zip","changelog":"%s/CHANGELOG.md"}\n' "$V" "$C" "$BASE" "$V" "$BASE" > update.json
+          gh release create "$TAG" "kang-suntik-$V.zip" update.json CHANGELOG.md --target "$GITHUB_SHA" --title "Kang Suntik $V" --notes-file CHANGELOG.md --latest
