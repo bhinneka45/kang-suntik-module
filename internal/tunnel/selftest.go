@@ -67,7 +67,9 @@ func (t *Tunnel) SelfTest(ctx context.Context, w io.Writer) bool {
 	if !step("4. login SSH", err, "") {
 		return false
 	}
-	defer cl.Close()
+	// t.Dial memakai sesi yang tersimpan di sini.
+	t.client.Store(cl)
+	defer func() { t.client.Store(nil); cl.Close() }()
 	fmt.Fprintf(w, "      server: %s\n", cl.ServerVersion())
 
 	step("5. DNS lewat tunnel ke "+cfg.RemoteDNS, t.dnsProbe(cfg.RemoteDNS), "")

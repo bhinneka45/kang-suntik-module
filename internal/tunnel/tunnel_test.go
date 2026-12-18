@@ -151,10 +151,13 @@ func TestSelfTest(t *testing.T) {
 	var out bytes.Buffer
 	ok := tun.SelfTest(context.Background(), &out)
 	s := out.String()
-	for _, want := range []string{"OK    2.", "OK    3.", "OK    4.", "GAGAL 5."} {
+	for _, want := range []string{"OK    2.", "OK    3.", "OK    4.", "bukan jawaban DNS", "OK    6."} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("tidak ada %q di:\n%s", want, s)
 		}
+	}
+	if strings.Contains(s, "belum tersambung") {
+		t.Fatalf("tahap 5/6 tidak memakai sesi SSH:\n%s", s)
 	}
 	if ok {
 		t.Fatal("DNS palsu seharusnya gagal")
