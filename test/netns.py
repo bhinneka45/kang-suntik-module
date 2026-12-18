@@ -87,12 +87,12 @@ try:
     for uid in (1000, 1073):
         r = app(TCP, uid); check("TCP uid %d lewat daemon" % uid, r.stdout.strip() == "halo", r.stderr)
     r = app(TCP, 2000); check("uid 2000 (shell) tidak disentuh", r.stdout.strip() == "halo", r.stderr)
-    r = run_as(APP_UID, [KSD, "-probe", "-probe-dns", "203.0.113.99:53", "-probe-ip", "203.0.113.10"])
+    r = run_as(APP_UID, [KSD, "-probe", "-probe-dns", "203.0.113.99:53", "-probe-ip", "203.0.113.10", "-probe-tls-port", ""])
     check("ksd -probe sebagai aplikasi", r.returncode == 0 and r.stdout.count("OK   ") == 5, r.stdout + r.stderr)
     os.kill(daemon.pid, signal.SIGUSR1); time.sleep(1)
     st = open(STATS).read() if os.path.exists(STATS) else ""
     m = re.search(r"TCP dibelokkan ke daemon: (\d+) \(berhasil (\d+)", st)
-    check("statistik daemon", bool(m) and int(m.group(1)) >= 6 and int(m.group(2)) >= 6 and "DNS diterima: 0" not in st, st)
+    check("statistik daemon", bool(m) and int(m.group(1)) >= 6 and int(m.group(2)) >= 6 and "DNS diterima: 0" not in st and "port 80:" in st, st)
     daemon.terminate(); daemon.wait(10)
     r = app(TCP); check("tanpa daemon tidak bocor", r.returncode != 0, r.stdout)
     for uid in (1000, 1073):

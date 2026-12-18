@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"sort"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -28,6 +29,21 @@ var (
 	lastTCP, lastDNS      string
 )
 
+type portStat struct{ conns, dialOK, noReply, up, down int64 }
+
+var (
+	portMu sync.Mutex
+	ports  = map[string]*portStat{}
+)
+
+func portOf(addr string) string {
+	_, p, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "?"
+	}
+	return p
+}
+
 func note(dst *string, what string, err error) {
 	lastMu.Lock()
 	*dst = time.Now().Format("15:04:05") + " " + what + ": " + err.Error()
@@ -44,7 +60,19 @@ func Stats() string {
 		}
 		return s
 	}
-	return fmt.Sprintf("TCP dibelokkan ke daemon: %d (berhasil %d, gagal %d)\nTCP gagal terakhir: %s\nDNS diterima: %d (berhasil %d, gagal %d)\nDNS gagal terakhir: %s\n",
+	s := ""
+	portMu.Lock()
+	keys := make([]string, 0, len(ports))
+	for k := range ports {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		p := ports[k]
+		s += fmt.Sprintf("  port %s: %d koneksi, tersambung %d, tanpa balasan sama sekali %d, kirim %d B, terima %d B\n", k, p.conns, p.dialOK, p.noReply, p.up, p.down)
+	}
+	portMu.Unlock()
+	return s + fmt.Sprintf("TCP dibelokkan ke daemon: %d (berhasil %d, gagal %d)\nTCP gagal terakhir: %s\nDNS diterima: %d (berhasil %d, gagal %d)\nDNS gagal terakhir: %s\n",
 		tcpIn.Load(), tcpOK.Load(), tcpFail.Load(), or(lastTCP),
 		dnsIn.Load(), dnsOK.Load(), dnsFail.Load(), or(lastDNS))
 }
@@ -149,19 +177,40 @@ func transparent(c net.Conn, dial Dial) {
 		c.Close()
 		return
 	}
-	forward(c, dst, func(a string) (net.Conn, error) {
+	ok := false
+	up, down := forwardN(c, dst, func(a string) (net.Conn, error) {
 		r, err := dial(a)
 		if err != nil {
 			tcpFail.Add(1)
 			note(&lastTCP, a, err)
 		} else {
 			tcpOK.Add(1)
+			ok = true
 		}
 		return r, err
 	})
+	portMu.Lock()
+	ps := ports[portOf(dst)]
+	if ps == nil {
+		ps = &portStat{}
+		ports[portOf(dst)] = ps
+	}
+	ps.conns++
+	if ok {
+		ps.dialOK++
+		if down == 0 {
+			ps.noReply++
+		}
+	}
+	ps.up += up
+	ps.down += down
+	portMu.Unlock()
 }
 
-func forward(c net.Conn, addr string, dial Dial) {
+func forward(c net.Conn, addr string, dial Dial) { forwardN(c, addr, dial) }
+
+// forwardN meneruskan data dan mengembalikan byte ke server (up) dan dari server (down).
+func forwardN(c net.Conn, addr string, dial Dial) (up, down int64) {
 	defer c.Close()
 	r, err := dial(addr)
 	if err != nil {
@@ -170,7 +219,12 @@ func forward(c net.Conn, addr string, dial Dial) {
 	defer r.Close()
 	done := make(chan struct{}, 2)
 	pipe := func(dst, src net.Conn) {
-		io.Copy(dst, src)
+		n, _ := io.Copy(dst, src)
+		if dst == r {
+			atomic.AddInt64(&up, n)
+		} else {
+			atomic.AddInt64(&down, n)
+		}
 		if w, ok := dst.(interface{ CloseWrite() error }); ok {
 			w.CloseWrite()
 			done <- struct{}{}
@@ -186,6 +240,7 @@ func forward(c net.Conn, addr string, dial Dial) {
 	case <-done:
 	case <-time.After(time.Minute):
 	}
+	return atomic.LoadInt64(&up), atomic.LoadInt64(&down)
 }
 
 func serveUDP(u net.PacketConn, upstream string, dial Dial, sem chan struct{}) {

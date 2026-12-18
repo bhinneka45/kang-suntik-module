@@ -6,6 +6,7 @@ package probe
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"net"
@@ -25,13 +26,14 @@ type Target struct {
 type Options struct {
 	DNS     string // server DNS untuk nama host, mis. 8.8.8.8:53
 	Port    string // port HTTP, bawaan 80
+	TLSPort string // bila diisi, jabat tangan TLS ke port ini (HTTPS)
 	Targets []Target
 }
 
 // Default memuat alamat IP polos (menguji TCP saja), sebuah situs biasa, dan
 // alamat yang dipakai Android untuk memutuskan jaringan "ada internet".
 func Default(ip string) Options {
-	return Options{DNS: "8.8.8.8:53", Port: "80", Targets: []Target{
+	return Options{DNS: "8.8.8.8:53", Port: "80", TLSPort: "443", Targets: []Target{
 		{Host: ip, Path: "/"},
 		{Host: "example.com", Path: "/"},
 		{Host: "connectivitycheck.gstatic.com", Path: "/generate_204", Want: 204},
@@ -70,6 +72,14 @@ func Run(w io.Writer, o Options) bool {
 			ip = ips[0].String()
 			line(true, "DNS %s -> %s (%s) lewat %s", t.Host, ip, since(t0), o.DNS)
 		}
+		if o.TLSPort != "" {
+			t1 := time.Now()
+			if err := handshake(ip, o.TLSPort, t.Host); err != nil {
+				line(false, "TLS %s di %s:%s: %v", t.Host, ip, o.TLSPort, err)
+			} else {
+				line(true, "TLS %s di %s:%s berhasil (%s)", t.Host, ip, o.TLSPort, since(t1))
+			}
+		}
 		t0 := time.Now()
 		code, first, err := get(ip, o.Port, t)
 		switch {
@@ -82,6 +92,19 @@ func Run(w io.Writer, o Options) bool {
 		}
 	}
 	return all
+}
+
+func handshake(ip, port, host string) error {
+	d := &net.Dialer{Timeout: 10 * time.Second}
+	cfg := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
+	if net.ParseIP(host) != nil {
+		cfg.InsecureSkipVerify = true // alamat polos: cukup uji jabat tangan
+	}
+	c, err := tls.DialWithDialer(d, "tcp", net.JoinHostPort(ip, port), cfg)
+	if err != nil {
+		return err
+	}
+	return c.Close()
 }
 
 func since(t time.Time) string { return fmt.Sprintf("%.1f dtk", time.Since(t).Seconds()) }

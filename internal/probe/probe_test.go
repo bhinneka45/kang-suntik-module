@@ -59,7 +59,7 @@ func web(t *testing.T) (host, port string) {
 func TestRunLulus(t *testing.T) {
 	host, port := web(t)
 	o := Default(host)
-	o.DNS, o.Port = dnsServer(t, host), port
+	o.DNS, o.Port, o.TLSPort = dnsServer(t, host), port, ""
 	var out bytes.Buffer
 	if !Run(&out, o) {
 		t.Fatal(out.String())
@@ -72,7 +72,7 @@ func TestRunLulus(t *testing.T) {
 func TestRunGagal(t *testing.T) {
 	host, port := web(t)
 	o := Default(host)
-	o.DNS, o.Port = "127.0.0.1:1", port // DNS mati
+	o.DNS, o.Port, o.TLSPort = "127.0.0.1:1", port, "" // DNS mati
 	var out bytes.Buffer
 	if Run(&out, o) {
 		t.Fatal("seharusnya gagal:\n" + out.String())
@@ -92,5 +92,17 @@ func TestKodeSalah(t *testing.T) {
 	var out bytes.Buffer
 	if Run(&out, o) || !strings.Contains(out.String(), "seharusnya 204") {
 		t.Fatal(out.String())
+	}
+}
+
+func TestTLS(t *testing.T) {
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer s.Close()
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(s.URL, "https://"))
+	if err := handshake("127.0.0.1", port, "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	if handshake("127.0.0.1", "1", "127.0.0.1") == nil {
+		t.Fatal("port mati seharusnya gagal")
 	}
 }

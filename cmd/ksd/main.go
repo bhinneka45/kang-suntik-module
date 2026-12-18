@@ -36,11 +36,12 @@ func main() {
 	probeMode := flag.Bool("probe", false, "uji jalur aplikasi (tanpa dikecualikan dari iptables) lalu keluar")
 	probeDNS := flag.String("probe-dns", "8.8.8.8:53", "server DNS untuk -probe")
 	probeIP := flag.String("probe-ip", "1.1.1.1", "alamat IP polos untuk -probe")
+	probeTLS := flag.String("probe-tls-port", "443", "port TLS untuk -probe (kosong = lewati)")
 	flag.Parse()
 
 	if *probeMode {
 		o := probe.Default(*probeIP)
-		o.DNS = *probeDNS
+		o.DNS, o.TLSPort = *probeDNS, *probeTLS
 		if !probe.Run(os.Stdout, o) {
 			os.Exit(1)
 		}

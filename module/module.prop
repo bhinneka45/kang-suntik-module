@@ -1,6 +1,6 @@
 id=kang_suntik
 name=Kang Suntik
-version=0.3.10
-versionCode=13
+version=0.3.11
+versionCode=14
 author=bhinneka45
 description=Tunnel SSH dengan payload, tanpa aplikasi (tahap 3: WebUI dan notifikasi)
