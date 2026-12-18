@@ -34,6 +34,15 @@ func Load(path string) (*Config, error) {
 	return c, c.parse()
 }
 
+// withPort menambahkan :53 bila alamat DNS ditulis tanpa port.
+func withPort(a string) string {
+	a = strings.TrimSpace(a)
+	if _, _, err := net.SplitHostPort(a); err != nil {
+		return net.JoinHostPort(strings.Trim(a, "[]"), "53")
+	}
+	return a
+}
+
 func (c *Config) parse() error {
 	// Password boleh mengandung '@' atau ':', jadi potong di pemisah pertama.
 	if c.Listen == "" {
@@ -45,6 +54,7 @@ func (c *Config) parse() error {
 	if c.RemoteDNS == "" {
 		c.RemoteDNS = "1.1.1.1:53"
 	}
+	c.DNS, c.RemoteDNS = withPort(c.DNS), withPort(c.RemoteDNS)
 	addr, cred, ok := strings.Cut(c.Server, "@")
 	if !ok {
 		return errors.New("server harus berformat host:port@user:pass")
