@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Pemakaian: ksctl start|stop|restart|status|log
+# Pemakaian: ksctl start|stop|restart|status|log|diag
 MOD=${0%/*}
 DATA=/data/adb/kang-suntik
 PID=$DATA/ksd.pid
@@ -34,6 +34,11 @@ case "$1" in
   start) start ;;
   stop) stop; sh "$MOD/notify.sh" stopped; rm -f "$DATA/enabled" ;;
   restart) stop; sleep 1; start ;;
+  diag)
+    stop
+    echo "Tunnel dimatikan sementara untuk diagnosa."
+    "$MOD/ksd" -mod "$MOD" -gid $GID -selftest 2>&1
+    echo "Selesai. Jalankan ksctl start untuk menyambung lagi." ;;
   state) cat "$DATA/state" 2>/dev/null || echo stopped ;;
   status)
     running && echo jalan || echo berhenti

@@ -33,7 +33,7 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;max-height:260px;o
 <label>DNS lewat tunnel</label><input id="remote_dns">
 <label>Keepalive (detik, minimal 15)</label><input id="keepalive" type="number" min="15">
 <div class="row"><button id="save" class="s">Simpan</button><button id="saverun">Simpan &amp; mulai ulang</button></div></div>
-<div class="card"><b>Log</b><div class="row"><button class="s" id="rl">Muat log</button></div><pre id="log"></pre></div>
+<div class="card"><b>Log</b><div class="row"><button class="s" id="rl">Muat log</button><button class="s" id="dg">Diagnosa koneksi</button></div><pre id="log"></pre></div>
 <script>
 const MOD="/data/adb/modules/kang_suntik", DATA="/data/adb/kang-suntik", CFG=DATA+"/config.json";
 const $=id=>document.getElementById(id);
@@ -74,6 +74,8 @@ $("go").onclick=()=>act("Memulai",()=>sh(`sh ${MOD}/ksctl start`));
 $("stop").onclick=()=>act("Mematikan",()=>sh(`sh ${MOD}/ksctl stop`));
 $("save").onclick=()=>act("Menyimpan",save);
 $("saverun").onclick=()=>act("Menyimpan",async()=>{await save();return sh(`sh ${MOD}/ksctl restart`)});
+$("dg").onclick=()=>{if(!confirm("Tunnel dimatikan sementara selama diagnosa (sekitar 1 menit). Lanjut?"))return;
+  $("log").textContent="Menjalankan diagnosa…";act("Diagnosa",async()=>{try{$("log").textContent=await sh(`sh ${MOD}/ksctl diag`)}catch(e){$("log").textContent=e.message}})};
 $("rl").onclick=async()=>{try{$("log").textContent=await sh(`sh ${MOD}/ksctl log`)}catch(e){$("log").textContent=e.message}};
 // Polling hanya saat halaman terlihat.
 let tm;function poll(){clearInterval(tm);if(!document.hidden){refresh();tm=setInterval(refresh,5000)}}

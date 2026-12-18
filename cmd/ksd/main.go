@@ -27,6 +27,7 @@ func main() {
 	gid := flag.Int("gid", 0, "jalankan dengan GID ini agar dikecualikan iptables")
 	transparent := flag.Bool("transparent", false, "terima trafik belokan iptables")
 	mod := flag.String("mod", "/data/adb/modules/kang_suntik", "folder modul")
+	selftest := flag.Bool("selftest", false, "uji tiap tahap koneksi lalu keluar")
 	flag.Parse()
 
 	log.Printf("ksd versi %s mulai", version)
@@ -51,6 +52,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	t := &tunnel.Tunnel{Cfg: cfg, KnownHost: *known}
+	if *selftest {
+		if !t.SelfTest(ctx, os.Stdout) {
+			os.Exit(1)
+		}
+		return
+	}
 	dir := filepath.Dir(*known)
 	var last string
 	t.OnState = func(state, detail string) {

@@ -2,6 +2,7 @@
 package tunnel
 
 import (
+	"bufio"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -54,6 +55,11 @@ func (t *Tunnel) connect(ctx context.Context) (*ssh.Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	return t.handshake(conn)
+}
+
+// handshake menyelesaikan SSH di atas koneksi yang payload-nya sudah lewat.
+func (t *Tunnel) handshake(conn net.Conn) (*ssh.Client, error) {
 	conn.SetDeadline(time.Now().Add(20 * time.Second))
 	c, chans, reqs, err := ssh.NewClientConn(conn, t.Cfg.Addr, &ssh.ClientConfig{
 		User:            t.Cfg.User,
