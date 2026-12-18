@@ -18,6 +18,8 @@ jobs:
       - run: go mod tidy
       - run: go vet ./...
       - run: go test -race ./...
+      - name: Uji update tanpa reboot
+        run: sh test/hotupdate.sh
       - name: Uji jaringan dengan SSH asli
         run: |
           sudo useradd -u 10600 -M kstest
