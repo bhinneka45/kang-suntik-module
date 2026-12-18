@@ -29,6 +29,11 @@ var (
 	lastTCP, lastDNS      string
 )
 
+var (
+	activeTCP atomic.Int64
+	silent    []string // koneksi tersambung tapi tidak ada balasan, terbaru terakhir
+)
+
 type portStat struct{ conns, dialOK, noReply, up, down int64 }
 
 var (
@@ -72,6 +77,12 @@ func Stats() string {
 		s += fmt.Sprintf("  port %s: %d koneksi, tersambung %d, tanpa balasan sama sekali %d, kirim %d B, terima %d B\n", k, p.conns, p.dialOK, p.noReply, p.up, p.down)
 	}
 	portMu.Unlock()
+	portMu.Lock()
+	for _, l := range silent {
+		s += "  tanpa balasan: " + l + "\n"
+	}
+	portMu.Unlock()
+	s += fmt.Sprintf("  koneksi TCP aktif sekarang: %d\n", activeTCP.Load())
 	return s + fmt.Sprintf("TCP dibelokkan ke daemon: %d (berhasil %d, gagal %d)\nTCP gagal terakhir: %s\nDNS diterima: %d (berhasil %d, gagal %d)\nDNS gagal terakhir: %s\n",
 		tcpIn.Load(), tcpOK.Load(), tcpFail.Load(), or(lastTCP),
 		dnsIn.Load(), dnsOK.Load(), dnsFail.Load(), or(lastDNS))
@@ -178,6 +189,9 @@ func transparent(c net.Conn, dial Dial) {
 		return
 	}
 	ok := false
+	t0 := time.Now()
+	activeTCP.Add(1)
+	defer activeTCP.Add(-1)
 	up, down := forwardN(c, dst, func(a string) (net.Conn, error) {
 		r, err := dial(a)
 		if err != nil {
@@ -200,6 +214,10 @@ func transparent(c net.Conn, dial Dial) {
 		ps.dialOK++
 		if down == 0 {
 			ps.noReply++
+			silent = append(silent, fmt.Sprintf("%s %s kirim %d B, lama %.0f dtk", time.Now().Format("15:04:05"), dst, up, time.Since(t0).Seconds()))
+			if len(silent) > 8 {
+				silent = silent[1:]
+			}
 		}
 	}
 	ps.up += up
