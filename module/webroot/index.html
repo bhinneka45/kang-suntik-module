@@ -19,7 +19,7 @@ textarea{min-height:90px}
 button{flex:1;padding:12px;border:0;border-radius:10px;font-size:15px;font-weight:600;background:var(--acc);color:#fff}
 button.s{background:var(--ln);color:var(--fg)}button.d{background:var(--bad)}
 button:disabled{opacity:.5}
-pre{white-space:pre-wrap;word-break:break-word;font-size:12px;max-height:260px;overflow:auto;margin:0}
+pre{user-select:text;-webkit-user-select:text;white-space:pre-wrap;word-break:break-word;font-size:12px;max-height:260px;overflow:auto;margin:0}
 #msg{min-height:18px;font-size:13px;color:var(--mut);margin-top:8px}
 </style></head><body>
 <h1>Kang Suntik</h1>
@@ -33,7 +33,8 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;max-height:260px;o
 <label>DNS lewat tunnel (contoh 1.1.1.1:53; port otomatis :53)</label><input id="remote_dns">
 <label>Keepalive (detik, minimal 15)</label><input id="keepalive" type="number" min="15">
 <div class="row"><button id="save" class="s">Simpan</button><button id="saverun">Simpan &amp; mulai ulang</button></div></div>
-<div class="card"><b>Log</b><div class="row"><button class="s" id="rl">Muat log</button><button class="s" id="dg">Diagnosa koneksi</button></div><pre id="log"></pre></div>
+<div class="card"><b>Log</b><div class="row"><button class="s" id="rl">Muat log</button><button class="s" id="dg">Diagnosa koneksi</button></div>
+<div class="row"><button class="s" id="cp">Salin yang tampil</button><button id="cr">Salin laporan lengkap</button></div><pre id="log"></pre></div>
 <script>
 const MOD="/data/adb/modules/kang_suntik", DATA="/data/adb/kang-suntik", CFG=DATA+"/config.json";
 const $=id=>document.getElementById(id);
@@ -48,10 +49,10 @@ const b64=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const names={connected:"Tersambung",connecting:"Menyambung…",failed:"Gagal / terputus",stopped:"Mati"};
 async function refresh(){
   try{
-    const [s,run]=await Promise.all([sh(`sh ${MOD}/ksctl state`),sh(`sh ${MOD}/ksctl status | head -1`)]);
+    const [s,run]=await Promise.all([sh(`sh ${MOD}/ksctl state`),sh(`sh ${MOD}/ksctl status`)]);
     const [state,...d]=s.trim().split("\n");
-    const on=run.trim()==="jalan"; const k=on?state:"stopped";
-    $("st").className="st "+k;$("stt").textContent=names[k]||k;$("det").textContent=on?d.join(" "):"";
+    const rl=run.trim().split("\n"); const on=rl[0]==="jalan"; const k=on?state:"stopped";
+    $("st").className="st "+k;$("stt").textContent=names[k]||k;$("det").textContent=(on?d.join(" ")+" · ":"")+"Pengalihan jaringan: "+((rl[1]||"").replace("pengalihan ","")||"?");
   }catch(e){$("stt").textContent="Tidak terbaca";$("det").textContent=e.message}
 }
 async function load(){
@@ -76,7 +77,19 @@ $("save").onclick=()=>act("Menyimpan",save);
 $("saverun").onclick=()=>act("Menyimpan",async()=>{await save();return sh(`sh ${MOD}/ksctl restart`)});
 $("dg").onclick=()=>{if(!confirm("Tunnel dimatikan sementara selama diagnosa (sekitar 1 menit). Lanjut?"))return;
   $("log").textContent="Menjalankan diagnosa…";act("Diagnosa",async()=>{try{$("log").textContent=await sh(`sh ${MOD}/ksctl diag`)}catch(e){$("log").textContent=e.message}})};
-$("rl").onclick=async()=>{try{$("log").textContent=await sh(`sh ${MOD}/ksctl log`)}catch(e){$("log").textContent=e.message}};
+async function copyText(s){
+  try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(s);return true}}catch(_){}
+  const ta=document.createElement("textarea");ta.value=s;ta.style.cssText="position:fixed;opacity:0;top:0";
+  document.body.appendChild(ta);ta.focus();ta.select();
+  let ok=false;try{ok=document.execCommand("copy")}catch(_){}
+  ta.remove();return ok;
+}
+const FAIL="Gagal menyalin otomatis. Teks ada di kotak Log; tekan lama untuk memilih lalu salin.";
+$("cp").onclick=async()=>{const t=$("log").textContent;$("msg").textContent=!t?"Belum ada teks. Muat log atau jalankan diagnosa dulu.":(await copyText(t))?"Tersalin ("+t.length+" karakter)":FAIL};
+$("cr").onclick=()=>act("Menyusun laporan",async()=>{
+  const r=await sh(`sh ${MOD}/ksctl report`);$("log").textContent=r;
+  return (await copyText(r))?"Laporan tersalin ("+r.length+" karakter). Tempel di chat. Sandi dan payload sudah disamarkan.":FAIL});
+$("rl").onclick=async()=>{try{$("log").textContent=await sh(`sh ${MOD}/ksctl log all`)}catch(e){$("log").textContent=e.message}};
 // Polling hanya saat halaman terlihat.
 let tm;function poll(){clearInterval(tm);if(!document.hidden){refresh();tm=setInterval(refresh,5000)}}
 document.addEventListener("visibilitychange",poll);

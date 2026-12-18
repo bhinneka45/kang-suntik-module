@@ -13,6 +13,8 @@ Modul KernelSU: tunnel SSH dengan payload dan remote proxy, tanpa aplikasi.
 2. Isi `/data/adb/kang-suntik/config.json`.
 3. `su -c "/data/adb/modules/kang_suntik/ksctl start"` (juga: `stop`, `status`, `log`).
 
+Tombol **Salin laporan lengkap** di WebUI (atau `ksctl report`) menyusun status, config tersamar, diagnosa terakhir, dan log untuk dibagikan.
+
 Kontrol juga lewat WebUI: KernelSU > Modul > Kang Suntik > buka. Notifikasi muncul saat status berubah (tersambung, gagal, dimatikan).
 
 ## Perilaku jaringan

@@ -33,7 +33,6 @@ func main() {
 	selftest := flag.Bool("selftest", false, "uji tiap tahap koneksi lalu keluar")
 	flag.Parse()
 
-	log.Printf("ksd versi %s mulai", version)
 	cfg, err := config.Load(*path)
 	if err != nil {
 		log.Fatalf("konfigurasi: %v", err)
@@ -41,6 +40,7 @@ func main() {
 	if *check {
 		return
 	}
+	log.Printf("ksd versi %s mulai", version)
 	// Harus sebelum socket apa pun dibuat.
 	if *gid > 0 {
 		if err := syscall.Setgid(*gid); err != nil {

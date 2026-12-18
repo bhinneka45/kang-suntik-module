@@ -1,7 +1,7 @@
 #!/system/bin/sh
-# Pemakaian: ksctl start|stop|restart|status|log|diag
+# Pemakaian: ksctl start|stop|restart|status|log|diag|report
 MOD=${0%/*}
-DATA=/data/adb/kang-suntik
+DATA=${KS_DATA:-/data/adb/kang-suntik}
 PID=$DATA/ksd.pid
 GID=23333
 LOG=$DATA/ksd.log
@@ -24,6 +24,34 @@ start() {
   touch "$DATA/enabled"
 }
 
+status() {
+  running && echo jalan || echo berhenti
+  iptables -t nat -C OUTPUT -j KS_NAT 2>/dev/null && echo "pengalihan aktif" || echo "pengalihan mati"
+}
+
+# Laporan lengkap untuk dibagikan. Sandi, server, payload dan proxy disamarkan;
+# log masih bisa memuat nama host dan IP, jadi periksa dulu sebelum dibagikan.
+report() {
+  echo "== Kang Suntik $(grep '^version=' "$MOD/module.prop" | cut -d= -f2) =="
+  echo "waktu: $(date)"
+  echo "android: $(getprop ro.build.version.release) (SDK $(getprop ro.build.version.sdk)), $(getprop ro.product.model)"
+  echo "== status =="
+  status
+  echo "state: $(tr '\n' ' ' < "$DATA/state" 2>/dev/null)"
+  echo "== config (disamarkan) =="
+  sed -e 's/"server": *"[^"]*"/"server": "(disamarkan)"/' \
+      -e 's/"payload": *"[^"]\+"/"payload": "(terisi, disamarkan)"/' \
+      -e 's/"proxy": *"[^"]\+"/"proxy": "(terisi, disamarkan)"/' "$DATA/config.json" 2>&1
+  echo "== DNS operator =="
+  sh "$MOD/dns.sh"
+  echo "== aturan jaringan =="
+  iptables -t nat -S KS_NAT 2>&1 | head -n 40
+  echo "== diagnosa terakhir =="
+  cat "$DATA/diag.txt" 2>/dev/null || echo "(belum pernah dijalankan)"
+  echo "== log (300 baris terakhir) =="
+  tail -n 300 "$LOG" 2>/dev/null
+}
+
 stop() {
   sh "$MOD/fw.sh" down
   running && kill "$(cat "$PID")"
@@ -36,13 +64,14 @@ case "$1" in
   restart) stop; sleep 1; start ;;
   diag)
     stop
-    echo "Tunnel dimatikan sementara untuk diagnosa."
-    "$MOD/ksd" -mod "$MOD" -gid $GID -selftest 2>&1
-    echo "Selesai. Jalankan ksctl start untuk menyambung lagi." ;;
+    {
+      echo "Tunnel dimatikan sementara untuk diagnosa."
+      "$MOD/ksd" -mod "$MOD" -gid $GID -selftest 2>&1
+      echo "Selesai. Jalankan ksctl start untuk menyambung lagi."
+    } | tee "$DATA/diag.txt" ;;
+  report) report ;;
   state) cat "$DATA/state" 2>/dev/null || echo stopped ;;
-  status)
-    running && echo jalan || echo berhenti
-    iptables -t nat -C OUTPUT -j KS_NAT 2>/dev/null && echo "pengalihan aktif" || echo "pengalihan mati" ;;
-  log) tail -n 50 "$LOG" 2>/dev/null ;;
-  *) echo "pemakaian: $0 start|stop|restart|status|log"; exit 1 ;;
+  status) status ;;
+  log) if [ "$2" = all ]; then cat "$LOG" 2>/dev/null; else tail -n 50 "$LOG" 2>/dev/null; fi ;;
+  *) echo "pemakaian: $0 start|stop|restart|status|log|diag|report"; exit 1 ;;
 esac

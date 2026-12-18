@@ -18,6 +18,8 @@ jobs:
       - run: go mod tidy
       - run: go vet ./...
       - run: go test -race ./...
+      - name: Uji laporan
+        run: sh test/report.sh
       - name: Uji pembaca DNS operator
         run: sh test/dns.sh
       - name: Uji update tanpa reboot

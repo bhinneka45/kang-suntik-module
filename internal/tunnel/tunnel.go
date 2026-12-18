@@ -156,6 +156,10 @@ func (t *Tunnel) Run(ctx context.Context) error {
 			stop()
 			close(done)
 			t.client.Store(nil)
+			if ctx.Err() != nil {
+				log.Print("dihentikan")
+				return nil
+			}
 			log.Printf("sambungan terputus setelah %v: %v", time.Since(started).Round(time.Second), werr)
 			t.emit("failed", "sambungan terputus")
 			// Sesi yang pernah berhasil: sambung ulang cepat, karena internet tertahan.
