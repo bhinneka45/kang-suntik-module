@@ -25,6 +25,13 @@ def web():  # "x..." dijawab halo; permintaan HTTP dijawab 204 seperti pengeceka
         c.sendall(b"HTTP/1.1 204 No Content\r\n\r\n" if d.startswith(b"GET ") else b"halo")
         c.close()
 
+def udp_dns():  # hanya terjangkau bila DNS tidak dibelokkan ke daemon
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("203.0.113.99", 53))
+    while True:
+        d, a = s.recvfrom(512)
+        s.sendto(b"\xde\xad\xbe" + d[3:], a)
+
 def udp_echo():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.bind(("203.0.113.10", 9998))
@@ -50,7 +57,7 @@ def dns():  # pertanyaan wajar dijawab A 203.0.113.10; yang lain digemakan denga
             c.sendall(d[:4] + bytes([d[4] | 0x80]) + d[5:])
         c.close()
 
-for f in (web, dns, udp_echo):
+for f in (web, dns, udp_echo, udp_dns):
     threading.Thread(target=f, daemon=True).start()
 
 def run_as(uid, argv):
@@ -100,6 +107,11 @@ try:
     r = app(TCP, 2000); check("tanpa daemon uid 2000 tetap normal", r.stdout.strip() == "halo", r.stderr)
     subprocess.run(["sh", FW, "down"], check=True)
     r = app(TCP); check("normal setelah dimatikan", r.stdout.strip() == "halo", r.stderr)
+    # Mode DNS langsung: DNS tidak dibelokkan, TCP tetap tertutup tanpa daemon.
+    subprocess.run(["sh", FW, "up", str(GID)], check=True, env=dict(os.environ, KS_DNS_DIRECT="1"))
+    r = app(UDP_DNS); check("DNS langsung tidak dibelokkan", r.stdout.strip() == "deadbe", r.stdout + r.stderr)
+    r = app(TCP); check("DNS langsung: TCP tetap tidak bocor", r.returncode != 0, r.stdout)
+    subprocess.run(["sh", FW, "down"], check=True)
     left = subprocess.run("iptables-save; ip6tables-save", shell=True, capture_output=True, text=True).stdout
     check("aturan bersih", "KS_" not in left, left)
 finally:

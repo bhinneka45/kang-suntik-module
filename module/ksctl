@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Pemakaian: ksctl start|stop|restart|status|log|diag|apptest|report
+# Pemakaian: ksctl start|stop|restart|status|log|diag|apptest|dnsmode|report
 MOD=${0%/*}
 DATA=${KS_DATA:-/data/adb/kang-suntik}
 PID=$DATA/ksd.pid
@@ -10,6 +10,20 @@ running() {
   [ -f "$PID" ] && grep -q ksd "/proc/$(cat "$PID")/cmdline" 2>/dev/null
 }
 
+dnsflag() { [ -f "$DATA/dns_direct" ] && echo 1 || echo 0; }
+
+# DNS langsung: pencarian nama oleh sistem tidak dibelokkan ke tunnel (TCP tetap lewat tunnel).
+dnsmode() {
+  case "$1" in
+    direct) touch "$DATA/dns_direct" ;;
+    tunnel) rm -f "$DATA/dns_direct" ;;
+  esac
+  echo "mode DNS: $([ "$(dnsflag)" = 1 ] && echo langsung || echo lewat-tunnel)"
+  if [ -n "$1" ] && running; then
+    KS_DNS_DIRECT=$(dnsflag) sh "$MOD/fw.sh" up $GID && echo "aturan jaringan diperbarui"
+  fi
+}
+
 start() {
   running && { echo "sudah berjalan"; return 0; }
   [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 262144 ] && : > "$LOG"
@@ -18,7 +32,7 @@ start() {
   echo $! > "$PID"
   sleep 1
   running || { echo "gagal jalan, cek: ksctl log"; return 1; }
-  if ! sh "$MOD/fw.sh" up $GID >> "$LOG" 2>&1; then
+  if ! KS_DNS_DIRECT=$(dnsflag) sh "$MOD/fw.sh" up $GID >> "$LOG" 2>&1; then
     echo "aturan jaringan gagal, cek: ksctl log"; stop; return 1
   fi
   touch "$DATA/enabled"
@@ -37,6 +51,7 @@ report() {
   echo "android: $(getprop ro.build.version.release) (SDK $(getprop ro.build.version.sdk)), $(getprop ro.product.model)"
   echo "== status =="
   status
+  echo "mode DNS: $([ "$(dnsflag)" = 1 ] && echo langsung || echo lewat-tunnel)"
   echo "state: $(tr '\n' ' ' < "$DATA/state" 2>/dev/null)"
   echo "== log (60 baris terakhir) =="
   tail -n 60 "$LOG" 2>/dev/null
@@ -114,6 +129,13 @@ netinfo() {
   if ip6tables -t nat -S >/dev/null 2>&1; then echo "ip6tables nat: ada"; else echo "ip6tables nat: tidak ada"; fi
   echo "-- jaringan aktif (cari VALIDATED)"
   dumpsys connectivity 2>/dev/null | grep -o 'Transports: [A-Z_|,]* Capabilities: [A-Z_&0-9]*' | sort -u | head -n 10
+  echo "-- DNS resolver Android (sukses/timeout per server)"
+  dumpsys dnsresolver 2>&1 | head -n 60
+  echo "-- soket daemon DNS (port 1053 = :041D; kolom terakhir = paket dibuang)"
+  grep -i ':041D' /proc/net/udp /proc/net/udp6 2>&1 | head -n 6
+  grep '^Udp:' /proc/net/snmp 2>&1 | head -n 2
+  echo "-- conntrack DNS (UNREPLIED = tidak ada jawaban)"
+  grep -h 'dport=53 ' /proc/net/nf_conntrack /proc/net/ip_conntrack 2>/dev/null | head -n 12
   echo "-- rute"
   ip route get 8.8.8.8 2>&1 | head -n 2
   ip -6 route get 2606:4700::1111 2>&1 | head -n 2
@@ -138,6 +160,7 @@ case "$1" in
       "$MOD/ksd" -mod "$MOD" -gid $GID -selftest 2>&1
       echo "Selesai. Jalankan ksctl start untuk menyambung lagi."
     } | tee "$DATA/diag.txt" ;;
+  dnsmode) dnsmode "$2" ;;
   apptest) apptest | tee "$DATA/apptest.txt" ;;
   report) report ;;
   state) cat "$DATA/state" 2>/dev/null || echo stopped ;;

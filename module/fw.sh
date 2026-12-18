@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # Pemakaian: fw.sh up <gid-daemon> | fw.sh down
-# TCP dan DNS dibelokkan ke daemon; UDP lain dan IPv6 ditolak agar tidak bocor.
+# TCP dan DNS dibelokkan ke daemon (KS_DNS_DIRECT=1: DNS dibiarkan langsung); UDP lain dan IPv6 ditolak agar tidak bocor.
 TCP_PORT=12345
 DNS_PORT=1053
 # UID yang tidak disentuh: 1001 = radio (IMS/telepon).
@@ -40,8 +40,14 @@ exempt() { # $1=perintah $2=tabel $3=chain $4=gid
 up4() {
   ip4 -t nat -N KS_NAT && exempt ip4 nat KS_NAT "$1" || return 1
   # DNS lebih dulu: server DNS operator sering beralamat privat.
-  ip4 -t nat -A KS_NAT -p udp --dport 53 -j REDIRECT --to-ports $DNS_PORT || return 1
-  ip4 -t nat -A KS_NAT -p tcp --dport 53 -j REDIRECT --to-ports $DNS_PORT || return 1
+  if [ "$KS_DNS_DIRECT" = 1 ]; then
+    # Mode langsung: DNS sistem ke server operator tidak disentuh.
+    ip4 -t nat -A KS_NAT -p udp --dport 53 -j RETURN || return 1
+    ip4 -t nat -A KS_NAT -p tcp --dport 53 -j RETURN || return 1
+  else
+    ip4 -t nat -A KS_NAT -p udp --dport 53 -j REDIRECT --to-ports $DNS_PORT || return 1
+    ip4 -t nat -A KS_NAT -p tcp --dport 53 -j REDIRECT --to-ports $DNS_PORT || return 1
+  fi
   for n in $PRIVATE4; do ip4 -t nat -A KS_NAT -d "$n" -j RETURN || return 1; done
   for u in $TCP_UIDS; do
     ip4 -t nat -A KS_NAT -p tcp -m owner --uid-owner "$u" -j REDIRECT --to-ports $TCP_PORT || return 1
@@ -49,6 +55,9 @@ up4() {
 
   ip4 -N KS_OUT && ip4 -A KS_OUT -d 127.0.0.0/8 -j RETURN && exempt ip4 filter KS_OUT "$1" || return 1
   for n in $PRIVATE4; do ip4 -A KS_OUT -d "$n" -j RETURN || return 1; done
+  if [ "$KS_DNS_DIRECT" = 1 ]; then
+    ip4 -A KS_OUT -p udp --dport 53 -j RETURN && ip4 -A KS_OUT -p tcp --dport 53 -j RETURN || return 1
+  fi
   for u in $TCP_UIDS; do
     # Koneksi TCP lama (dibuat sebelum aktif) diputus agar tersambung ulang lewat tunnel.
     ip4 -A KS_OUT -p tcp -m conntrack --ctdir ORIGINAL -m owner --uid-owner "$u" -j REJECT --reject-with tcp-reset || return 1
@@ -69,6 +78,9 @@ up6() {
   fi
   ip6 -N KS_OUT && ip6 -A KS_OUT -d ::1/128 -j RETURN && exempt ip6 filter KS_OUT "$1" || return 1
   for n in $PRIVATE6; do ip6 -A KS_OUT -d "$n" -j RETURN || return 1; done
+  if [ "$KS_DNS_DIRECT" = 1 ]; then
+    ip6 -A KS_OUT -p udp --dport 53 -j RETURN && ip6 -A KS_OUT -p tcp --dport 53 -j RETURN || return 1
+  fi
   for u in $TCP_UIDS; do
     ip6 -A KS_OUT -p tcp -m conntrack --ctdir ORIGINAL -m owner --uid-owner "$u" -j REJECT --reject-with tcp-reset || return 1
   done

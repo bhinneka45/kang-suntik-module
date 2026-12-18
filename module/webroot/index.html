@@ -25,7 +25,8 @@ pre{user-select:text;-webkit-user-select:text;white-space:pre-wrap;word-break:br
 <h1>Kang Suntik</h1>
 <div class="card"><div id="st" class="st stopped"><span class="dot"></span><span id="stt">Memuat…</span></div>
 <div class="det" id="det"></div>
-<div class="row"><button id="go">Mulai</button><button id="stop" class="d">Matikan</button></div><div id="msg"></div></div>
+<div class="row"><button id="go">Mulai</button><button id="stop" class="d">Matikan</button></div>
+<div class="row"><button class="s" id="dd">DNS langsung</button><button class="s" id="dt">DNS lewat tunnel</button></div><div id="msg"></div></div>
 <div class="card"><b>Pengaturan</b>
 <label>Server (host:port@user:pass)</label><input id="server" autocapitalize="off" autocomplete="off" spellcheck="false">
 <label>Payload</label><textarea id="payload" spellcheck="false"></textarea>
@@ -73,6 +74,8 @@ async function act(label,fn){
 }
 $("go").onclick=()=>act("Memulai",()=>sh(`sh ${MOD}/ksctl start`));
 $("stop").onclick=()=>act("Mematikan",()=>sh(`sh ${MOD}/ksctl stop`));
+$("dd").onclick=()=>act("DNS langsung",()=>sh(`sh ${MOD}/ksctl dnsmode direct`));
+$("dt").onclick=()=>act("DNS lewat tunnel",()=>sh(`sh ${MOD}/ksctl dnsmode tunnel`));
 $("save").onclick=()=>act("Menyimpan",save);
 $("saverun").onclick=()=>act("Menyimpan",async()=>{await save();return sh(`sh ${MOD}/ksctl restart`)});
 $("at").onclick=()=>{$("log").textContent="Menguji jalur aplikasi (sampai 1 menit)…";act("Uji jalur aplikasi",async()=>{try{$("log").textContent=await sh(`sh ${MOD}/ksctl apptest`)}catch(e){$("log").textContent=e.message}})};
