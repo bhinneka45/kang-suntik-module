@@ -10,8 +10,14 @@ running() {
   [ -f "$PID" ] && grep -q ksd "/proc/$(cat "$PID")/cmdline" 2>/dev/null
 }
 
-# VPN lain (HTTP Injector, Dark Tunnel, dll.) membuat antarmuka tun/ppp dan merebut semua rute.
-othervpn() { ip -o link show 2>/dev/null | grep -o -E ' (tun|ppp|wg)[0-9]*[:@]' | tr -d ' :@' | head -n 3 | tr '\n' ' '; }
+# VPN lain (HTTP Injector, Dark Tunnel, dll.) membuat jaringan bertipe VPN yang merebut semua rute.
+# Antarmuka tun0 saja tidak cukup sebagai tanda: sisa antarmuka bisa tertinggal tanpa VPN aktif.
+othervpn() {
+  if dumpsys dnsresolver 2>/dev/null | grep -q 'TransportType:.*VPN'; then
+    n=$(ip -o link show 2>/dev/null | grep -o -E ' (tun|ppp|wg)[0-9]*[:@]' | tr -d ' :@' | head -n 1)
+    echo "${n:-antarmuka tidak diketahui}"
+  fi
+}
 
 dnsflag() { [ -f "$DATA/dns_direct" ] && echo 1 || echo 0; }
 

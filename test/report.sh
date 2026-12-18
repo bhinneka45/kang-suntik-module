@@ -55,5 +55,8 @@ for want in "statistik-tiruan" "probe-tiruan"; do
 done
 printf '#!/bin/sh\necho "9: tun0: <POINTOPOINT,UP,LOWER_UP> mtu 1500"\n' > "$T/bin/ip"; chmod +x "$T/bin/ip"
 OUT=$(PATH="$T/bin:$PATH" sh "$T/mod/ksctl" status)
-echo "$OUT" | grep -q "VPN lain aktif (tun0" || { echo "GAGAL peringatan VPN lain"; echo "$OUT"; exit 1; }
+echo "$OUT" | grep -q "VPN lain aktif" && { echo "GAGAL tun0 sisa tanpa jaringan VPN jangan diperingatkan"; exit 1; }
+printf '#!/bin/sh\necho "  TransportType: CELLULAR_VPN"\n' > "$T/bin/dumpsys"; chmod +x "$T/bin/dumpsys"
+OUT=$(PATH="$T/bin:$PATH" sh "$T/mod/ksctl" status)
+echo "$OUT" | grep -q "VPN lain aktif (tun0)" || { echo "GAGAL peringatan VPN lain"; echo "$OUT"; exit 1; }
 echo "LULUS apptest"
