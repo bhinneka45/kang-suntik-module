@@ -7,7 +7,7 @@ mkdir -p "$KS_LIVE/webroot" "$T/new/webroot"
 M=module
 cp -r $M/. "$T/new/"
 # modul lama: ksctl tiruan yang mengaku jalan dan mencatat panggilan
-printf '#!/bin/sh\n[ "$1" = status ] && echo jalan\necho "lama $1" >> "%s/calls"\n' "$T" > "$KS_LIVE/ksctl"
+printf '#!/bin/sh\n[ "$1" = status ] && { echo jalan; exit 0; }\necho "lama $1" >> "%s/calls"\n' "$T" > "$KS_LIVE/ksctl"
 echo lama > "$KS_LIVE/ksd"; echo lama > "$KS_LIVE/webroot/index.html"
 # ksctl baru tiruan
 printf '#!/bin/sh\necho "baru $1" >> "%s/calls"\n' "$T" > "$T/new/ksctl"
