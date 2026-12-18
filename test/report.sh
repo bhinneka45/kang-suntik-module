@@ -53,4 +53,7 @@ OUT=$(PATH="$T/bin:$PATH" sh "$T/mod/ksctl" report)
 for want in "statistik-tiruan" "probe-tiruan"; do
   echo "$OUT" | grep -q -- "$want" || { echo "GAGAL laporan (daemon jalan) tidak memuat: $want"; echo "$OUT"; exit 1; }
 done
+printf '#!/bin/sh\necho "9: tun0: <POINTOPOINT,UP,LOWER_UP> mtu 1500"\n' > "$T/bin/ip"; chmod +x "$T/bin/ip"
+OUT=$(PATH="$T/bin:$PATH" sh "$T/mod/ksctl" status)
+echo "$OUT" | grep -q "VPN lain aktif (tun0" || { echo "GAGAL peringatan VPN lain"; echo "$OUT"; exit 1; }
 echo "LULUS apptest"
