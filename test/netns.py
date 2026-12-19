@@ -94,7 +94,7 @@ try:
     for uid in (1000, 1073):
         r = app(TCP, uid); check("TCP uid %d lewat daemon" % uid, r.stdout.strip() == "halo", r.stderr)
     r = app(TCP, 2000); check("uid 2000 (shell) tidak disentuh", r.stdout.strip() == "halo", r.stderr)
-    r = run_as(APP_UID, [KSD, "-probe", "-probe-dns", "203.0.113.99:53", "-probe-ip", "203.0.113.10", "-probe-tls-port", ""])
+    r = run_as(APP_UID, [KSD, "-probe", "-probe-dns", "203.0.113.99:53", "-probe-ip", "203.0.113.10", "-probe-tls-port", "", "-probe-extra=false"])
     check("ksd -probe sebagai aplikasi", r.returncode == 0 and r.stdout.count("OK   ") == 5, r.stdout + r.stderr)
     os.kill(daemon.pid, signal.SIGUSR1); time.sleep(1)
     st = open(STATS).read() if os.path.exists(STATS) else ""

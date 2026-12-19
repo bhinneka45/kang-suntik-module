@@ -101,7 +101,10 @@ apptest() {
   i=0
   while [ "$i" -lt 20 ] && ! grep -q '^connected' "$DATA/state" 2>/dev/null; do sleep 1; i=$((i+1)); done
   echo "state tunnel: $(head -n 1 "$DATA/state" 2>/dev/null)"
-  "$MOD/ksd" -probe 2>&1 && echo "Jalur aplikasi: LULUS" || echo "Jalur aplikasi: ADA YANG GAGAL"
+  PD=$(sh "$MOD/dns.sh" 2>/dev/null | grep -E '^[0-9][0-9.]*$' | head -n 1)
+  [ "$(dnsflag)" = 1 ] && [ -n "$PD" ] && PD="-probe-dns $PD:53" || PD=""
+  # shellcheck disable=SC2086
+  "$MOD/ksd" -probe $PD 2>&1 && echo "Jalur aplikasi: LULUS" || echo "Jalur aplikasi: ADA YANG GAGAL"
   # Alat bawaan Android (bionic) memakai jalur jaringan yang sama dengan aplikasi
   # (penandaan jaringan oleh sistem), berbeda dari ksd yang statis.
   echo "-- lewat alat bawaan Android (seperti aplikasi)"

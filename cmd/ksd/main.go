@@ -37,12 +37,17 @@ func main() {
 	probeDNS := flag.String("probe-dns", "8.8.8.8:53", "server DNS untuk -probe")
 	probeIP := flag.String("probe-ip", "1.1.1.1", "alamat IP polos untuk -probe")
 	probeTLS := flag.String("probe-tls-port", "443", "port TLS untuk -probe (kosong = lewati)")
+	probeExtra := flag.Bool("probe-extra", true, "uji tambahan -probe: HTTPS, unduhan, banyak koneksi (perlu internet)")
 	flag.Parse()
 
 	if *probeMode {
 		o := probe.Default(*probeIP)
 		o.DNS, o.TLSPort = *probeDNS, *probeTLS
-		if !probe.Run(os.Stdout, o) {
+		ok := probe.Run(os.Stdout, o)
+		if *probeExtra && !probe.Extra(os.Stdout, o) {
+			ok = false
+		}
+		if !ok {
 			os.Exit(1)
 		}
 		return
