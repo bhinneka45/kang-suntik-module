@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Pemakaian: ksctl start|stop|restart|status|log|diag|apptest|dnsmode|report
+# Pemakaian: ksctl start|stop|restart|status|log|logtail|ping|diag|apptest|dnsmode|report
 MOD=${0%/*}
 DATA=${KS_DATA:-/data/adb/kang-suntik}
 PID=$DATA/ksd.pid
@@ -17,6 +17,57 @@ othervpn() {
     n=$(ip -o link show 2>/dev/null | grep -o -E ' (tun|ppp|wg)[0-9]*[:@]' | tr -d ' :@' | head -n 1)
     echo "${n:-antarmuka tidak diketahui}"
   fi
+}
+
+PINGCONF=$DATA/ping.conf
+
+pingload() {
+  P_ON=0; P_TARGET=http://www.google.com/generate_204; P_IV=30
+  [ -f "$PINGCONF" ] || return 0
+  while IFS='=' read -r k v; do
+    case "$k" in on) P_ON=$v ;; target) P_TARGET=$v ;; interval) P_IV=$v ;; esac
+  done < "$PINGCONF"
+}
+
+pingsave() {
+  printf 'on=%s\ntarget=%s\ninterval=%s\n' "$P_ON" "$P_TARGET" "$P_IV" > "$PINGCONF.new" &&
+    mv -f "$PINGCONF.new" "$PINGCONF"
+  running && kill -USR2 "$(cat "$PID")" 2>/dev/null
+  return 0
+}
+
+# ksctl ping on|off|set <alamat> <detik>|show
+pingcmd() {
+  pingload
+  case "$1" in
+    on) P_ON=1; pingsave ;;
+    off) P_ON=0; pingsave ;;
+    set)
+      case "$2" in http://*|https://*) ;; *) echo "alamat harus diawali http:// atau https://"; return 1 ;; esac
+      if printf '%s' "$2" | grep -q '[^A-Za-z0-9._~:/?&=%+#@,-]'; then echo "alamat memuat karakter yang tidak diizinkan"; return 1; fi
+      case "$3" in ''|*[!0-9]*) echo "interval harus angka detik"; return 1 ;; esac
+      [ "$3" -ge 10 ] && [ "$3" -le 3600 ] || { echo "interval 10 sampai 3600 detik"; return 1; }
+      P_TARGET=$2; P_IV=$3; pingsave ;;
+    show|'') ;;
+    *) echo "pemakaian: ksctl ping on|off|set <alamat> <detik>|show"; return 1 ;;
+  esac
+  pingload
+  echo "on=$P_ON"; echo "target=$P_TARGET"; echo "interval=$P_IV"
+  echo "last=$(cat "$DATA/ping.last" 2>/dev/null)"
+}
+
+# Isi log sejak byte ke-$1 (-1 = bagian akhir). Baris pertama: ukuran file saat ini.
+logtail() {
+  off=${1:--1}
+  size=0
+  [ -f "$LOG" ] && size=$(wc -c < "$LOG")
+  size=$((size + 0))
+  if [ "$off" -lt 0 ]; then off=$((size - 8000)); fi
+  [ "$off" -lt 0 ] && off=0
+  [ "$off" -gt "$size" ] && off=0
+  echo "$size"
+  [ "$size" -gt "$off" ] && tail -c +$((off + 1)) "$LOG"
+  return 0
 }
 
 dnsflag() { [ -f "$DATA/dns_direct" ] && echo 1 || echo 0; }
@@ -64,7 +115,9 @@ report() {
   status
   echo "mode DNS: $([ "$(dnsflag)" = 1 ] && echo langsung || echo lewat-tunnel)"
   echo "state: $(tr '\n' ' ' < "$DATA/state" 2>/dev/null)"
-  echo "== log (60 baris terakhir) =="
+  echo "== ping otomatis =="
+  pingcmd show
+  echo "== log (60 baris terakhir; jam = jam HP) =="
   tail -n 60 "$LOG" 2>/dev/null
   echo "== statistik daemon =="
   stats | tail -n +2
@@ -176,6 +229,8 @@ case "$1" in
       echo "Selesai. Jalankan ksctl start untuk menyambung lagi."
     } | tee "$DATA/diag.txt" ;;
   dnsmode) dnsmode "$2" ;;
+  ping) pingcmd "$2" "$3" "$4" ;;
+  logtail) logtail "$2" ;;
   apptest) apptest | tee "$DATA/apptest.txt" ;;
   report) report ;;
   state) cat "$DATA/state" 2>/dev/null || echo stopped ;;

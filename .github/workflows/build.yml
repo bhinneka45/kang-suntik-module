@@ -20,6 +20,8 @@ jobs:
       - run: go test -race ./...
       - name: Uji laporan
         run: sh test/report.sh
+      - name: Uji ping dan log langsung
+        run: sh test/live.sh
       - name: Uji pembaca DNS operator
         run: sh test/dns.sh
       - name: Uji update tanpa reboot

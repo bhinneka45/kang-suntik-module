@@ -59,7 +59,7 @@ button.busy::after{content:"";display:inline-block;width:14px;height:14px;margin
 pre{user-select:text;-webkit-user-select:text;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,monospace;max-height:55vh;overflow:auto;margin:12px 0 0;background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:12px;min-height:88px;color:var(--fg)}
 pre:empty::before{content:"Hasil uji atau log tampil di sini.";color:var(--mut)}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--sf);border-top:1px solid var(--ln);display:flex;justify-content:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:5}
-nav .in{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;width:100%;max-width:544px}
+nav .in{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:100%;max-width:544px}
 nav button{background:transparent;color:var(--mut);flex-direction:column;display:flex;align-items:center;justify-content:center;gap:2px;font-size:12px;min-height:56px;padding:4px}
 nav button svg{width:22px;height:22px}
 nav button.on{color:var(--acc)}
@@ -72,6 +72,29 @@ section{display:none}section.on{display:block}
 .modal .box{background:var(--sf);border-radius:16px;padding:20px;max-width:380px;width:100%}
 .modal h3{margin:0 0 8px;font-size:17px}.modal p{margin:0 0 16px;color:var(--mut);font-size:14px}
 .modal .grid{margin:0}
+.sw{position:relative;width:56px;height:32px;flex:none}
+.sw input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;min-height:0;z-index:1}
+.sw span{position:absolute;inset:0;background:var(--sf2);border:1px solid var(--ln);border-radius:99px;transition:.2s}
+.sw span::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--mut);transition:.2s}
+.sw input:checked+span{background:var(--ok);border-color:var(--ok)}
+.sw input:checked+span::after{left:27px;background:#fff}
+.sw input:disabled{opacity:0}
+.between{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.big{font-size:26px;font-weight:700;line-height:1.1}
+.sub{font-size:12px;color:var(--mut)}
+.spark{width:100%;height:44px;margin-top:10px;display:block}
+.spark polyline{fill:none;stroke:var(--acc);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.spark line{stroke:var(--bad);stroke-width:2;stroke-linecap:round}
+details{margin-top:12px}summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--acc);min-height:32px;display:flex;align-items:center}
+select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln);border-radius:12px;padding:0 12px;min-height:48px;font:inherit}
+.live{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut);justify-content:space-between;margin-bottom:10px}
+.live b{color:var(--fg)}
+.dotl{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;animation:pulse 1.2s infinite}
+.paused .dotl{background:var(--warn);animation:none}
+#live{height:calc(100vh - 330px);min-height:220px;max-height:none;margin:0;font-size:11.5px}
+#live div{padding:1px 0;border-bottom:1px solid color-mix(in srgb,var(--ln) 45%,transparent)}
+#live .t{color:var(--mut)}
+#live .e{color:var(--bad)}#live .g{color:var(--ok)}#live .p{color:var(--acc)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <header><div><h1>Kang Suntik</h1><div class="ver" id="ver"></div></div><span class="pill" id="pill"><i></i><span id="pilltxt">Memuat</span></span></header>
@@ -85,10 +108,38 @@ section{display:none}section.on{display:block}
     <div class="chips"><span class="chip">Pengalihan: <b id="c-fw">?</b></span><span class="chip">DNS: <b id="c-dns">?</b></span></div>
     <div class="hint" id="powerhint">Ketuk tombol untuk menyalakan atau mematikan.</div>
   </div>
+  <div class="card"><h2>Ping otomatis</h2>
+    <div class="between">
+      <div><div class="big" id="pingms">–</div><div class="sub" id="pingsub">Mati</div></div>
+      <label class="sw" aria-label="Ping otomatis"><input type="checkbox" id="pingsw"><span></span></label>
+    </div>
+    <svg class="spark" id="spark" viewBox="0 0 200 44" preserveAspectRatio="none"></svg>
+    <details><summary>Tujuan &amp; interval</summary>
+      <label for="pingpre">Tujuan ping</label>
+      <select id="pingpre">
+        <option value="http://www.google.com/generate_204">Google (disarankan)</option>
+        <option value="https://www.google.com/">Google beranda (HTTPS)</option>
+        <option value="http://cp.cloudflare.com/generate_204">Cloudflare</option>
+        <option value="custom">Alamat sendiri…</option>
+      </select>
+      <input id="pingurl" placeholder="http://contoh.com/" autocapitalize="off" spellcheck="false" style="display:none;margin-top:8px">
+      <label for="pingiv">Interval</label>
+      <select id="pingiv"><option value="15">15 detik</option><option value="30">30 detik</option><option value="60">1 menit</option><option value="120">2 menit</option><option value="300">5 menit</option></select>
+      <button id="pingapply" style="width:100%;margin-top:12px">Terapkan</button>
+      <div class="hint">Alamat «generate_204» membalas tanpa isi, jadi hemat kuota dan baterai. Ping lewat tunnel, sekaligus menjaga sambungan tetap hidup. Kalau Google lambat, coba Cloudflare.</div>
+    </details>
+  </div>
   <div class="card"><h2>Mode DNS</h2>
     <div class="seg"><button id="dd">Langsung</button><button id="dt">Lewat tunnel</button></div>
     <div class="hint" id="dnshint"></div>
   </div>
+</section>
+
+<section id="t-log">
+  <div class="live" id="livebar"><span><span class="dotl"></span><b id="livest">Langsung</b> · jam HP <b id="clock">--:--:--</b> <span id="tzn"></span></span></div>
+  <div class="grid"><button class="s" id="lpause">Jeda</button><button class="s" id="lcopy">Salin</button></div>
+  <pre id="live" style="margin-top:10px"></pre>
+  <div class="hint">Log diperbarui sendiri tiap ±1,5 detik selama tab ini terbuka. Jam di tiap baris memakai zona waktu HP.</div>
 </section>
 
 <section id="t-set">
@@ -130,6 +181,7 @@ section{display:none}section.on{display:block}
 
 <nav><div class="in">
   <button class="on" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Beranda</button>
+  <button data-tab="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 10h16M4 15h10M4 20h7"/></svg>Log</button>
   <button data-tab="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Pengaturan</button>
   <button data-tab="tools"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5 5L3 18l3 3 6.7-6.7a4 4 0 0 0 5-5l-2.5 2.5-2.2-.6-.6-2.2z"/></svg>Alat</button>
 </div></nav>
@@ -162,8 +214,9 @@ async function act(label,fn,btn){
 }
 
 // ---- tab ----
-function tab(t){document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id==="t-"+t));
-  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));window.scrollTo(0,0);try{sessionStorage.tab=t}catch(_){}}
+let curTab="home";
+function tab(t){curTab=t;document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id==="t-"+t));
+  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));window.scrollTo(0,0);try{sessionStorage.tab=t}catch(_){}pollLog()}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
 
 // ---- status ----
@@ -171,7 +224,8 @@ const names={connected:"Tersambung",connecting:"Menyambung…",failed:"Gagal / t
 let on=false,dnsDirect=false;
 async function refresh(){
   try{
-    const [s,run]=await Promise.all([sh(`sh ${MOD}/ksctl state`),sh(`sh ${MOD}/ksctl status`)]);
+    const [s,run,pg]=await Promise.all([sh(`sh ${MOD}/ksctl state`),sh(`sh ${MOD}/ksctl status`),sh(`sh ${MOD}/ksctl ping show`).catch(()=>"")]);
+    showPing(pg);
     const [state,...d]=s.trim().split("\n");
     const rl=run.trim().split("\n");
     on=rl[0]==="jalan";const k=on?state:"stopped";
@@ -191,6 +245,85 @@ async function refresh(){
       :"Nama situs dicari lewat tunnel (DNS di server). Lebih rapi, tetapi tergantung jalur DNS sistem.";
   }catch(e){$("stt").textContent="Tidak terbaca";$("det").textContent=e.message;$("pilltxt").textContent="?"}
 }
+// ---- ping otomatis ----
+let pingOn=false;
+const PRESETS=[...$("pingpre").options].map(o=>o.value);
+function fmtT(t){return new Date(t*1000).toLocaleTimeString("en-GB",{hour12:false})}
+function showPing(txt){
+  const kv={};txt.split("\n").forEach(l=>{const i=l.indexOf("=");if(i>0)kv[l.slice(0,i)]=l.slice(i+1)});
+  pingOn=kv.on==="1";
+  if(document.activeElement!==$("pingsw"))$("pingsw").checked=pingOn;
+  let r=null;try{r=kv.last?JSON.parse(kv.last):null}catch(_){}
+  const tgt=kv.target||"";const d=$("pingpre");
+  if(!d.dataset.touched){const i=PRESETS.indexOf(tgt);d.value=i>=0?tgt:"custom";$("pingurl").style.display=i>=0?"none":"";if(i<0)$("pingurl").value=tgt;
+    if([...$("pingiv").options].some(o=>o.value===kv.interval))$("pingiv").value=kv.interval}
+  if(!pingOn){$("pingms").textContent="–";$("pingsub").textContent="Mati · ketuk saklar untuk menyalakan";drawSpark([]);return}
+  if(!r||r.target!==tgt){$("pingms").textContent="…";$("pingsub").textContent="Menunggu ping pertama";drawSpark([]);return}
+  const h=r.hist||[],oks=h.filter(x=>x>=0),avg=oks.length?Math.round(oks.reduce((a,b)=>a+b,0)/oks.length):0;
+  $("pingms").textContent=r.ok?r.ms+" ms":"Gagal";
+  $("pingms").style.color=r.ok?"":"var(--bad)";
+  $("pingsub").textContent=(r.ok?"HTTP "+r.code:(r.err||"gagal").slice(0,70))+" · "+fmtT(r.t)+" · berhasil "+r.okn+"/"+r.total+(avg?" · rata-rata "+avg+" ms":"");
+  drawSpark(h);
+}
+function drawSpark(h){
+  const s=$("spark");if(!h.length){s.innerHTML="";return}
+  const ok=h.filter(x=>x>=0),max=Math.max(100,...ok),W=200,H=44,st=h.length>1?W/(h.length-1):W;
+  const y=v=>H-4-(v/max)*(H-10);let pts=[],seg=[],bars="";
+  h.forEach((v,i)=>{const x=h.length>1?i*st:W/2;if(v<0){bars+=`<line x1="${x}" y1="${H-14}" x2="${x}" y2="${H-3}"/>`;if(seg.length)pts.push(seg);seg=[]}else seg.push(x+","+y(v))});
+  if(seg.length)pts.push(seg);
+  s.innerHTML=pts.map(p=>p.length>1?`<polyline points="${p.join(" ")}"/>`:`<circle cx="${p[0].split(",")[0]}" cy="${p[0].split(",")[1]}" r="2" fill="var(--acc)"/>`).join("")+bars;
+}
+const URLRE=/^https?:\/\/[A-Za-z0-9._~:\/?&=%+#@,-]+$/;
+$("pingsw").onchange=e=>{const want=e.target.checked;act(want?"Menyalakan ping":"Mematikan ping",()=>sh(`sh ${MOD}/ksctl ping ${want?"on":"off"}`).then(()=>want?"Ping otomatis menyala":"Ping otomatis mati"))};
+$("pingpre").onchange=()=>{$("pingpre").dataset.touched=1;$("pingurl").style.display=$("pingpre").value==="custom"?"":"none"};
+$("pingiv").onchange=()=>{$("pingpre").dataset.touched=1};
+$("pingapply").onclick=e=>act("Menerapkan",async()=>{
+  const u=$("pingpre").value==="custom"?$("pingurl").value.trim():$("pingpre").value;
+  if(!URLRE.test(u))throw new Error("Alamat harus diawali http:// atau https:// dan tanpa spasi");
+  await sh(`sh ${MOD}/ksctl ping set ${u} ${$("pingiv").value}`);
+  delete $("pingpre").dataset.touched;return "Tujuan ping diterapkan"},e.currentTarget);
+
+// ---- log langsung ----
+let logOff=-1,logBusy=false,paused=false,carry="",lt=null;
+const liveEl=$("live");
+const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+function lineHtml(l){
+  const m=l.match(/^(\d{4}\/\d\d\/\d\d )?(\d\d:\d\d:\d\d) (.*)$/);
+  const body=m?m[3]:l;let c="";
+  if(/gagal|terputus|salah|error|reset|tidak/i.test(body))c="e";else if(/tersambung \(|berhasil|ok\b/i.test(body))c="g";else if(/^ping /.test(body))c="p";
+  return `<div>${m?`<span class="t">${m[2]}</span> `:""}<span class="${c}">${esc(body)}</span></div>`;
+}
+function addLines(txt){
+  if(!txt)return;
+  const near=liveEl.scrollHeight-liveEl.scrollTop-liveEl.clientHeight<48;
+  const parts=(carry+txt).split("\n");carry=parts.pop();
+  if(!parts.length)return;
+  liveEl.insertAdjacentHTML("beforeend",parts.filter(Boolean).map(lineHtml).join(""));
+  while(liveEl.childElementCount>600)liveEl.removeChild(liveEl.firstChild);
+  if(near)liveEl.scrollTop=liveEl.scrollHeight;
+}
+async function pollLog(){
+  clearTimeout(lt);
+  if(curTab!=="log"||document.hidden)return;
+  if(!paused&&!logBusy){
+    logBusy=true;
+    try{
+      const r=await sh(`sh ${MOD}/ksctl logtail ${logOff}`);
+      const i=r.indexOf("\n"),size=parseInt(i>=0?r.slice(0,i):r);
+      if(!isNaN(size)){if(logOff>size){liveEl.innerHTML="";carry=""}
+        const first=logOff<0;logOff=size;addLines(i>=0?r.slice(i+1):"");if(first)liveEl.scrollTop=liveEl.scrollHeight}
+    }catch(e){}
+    logBusy=false;
+  }
+  lt=setTimeout(pollLog,1500);
+}
+$("lpause").onclick=()=>{paused=!paused;$("lpause").textContent=paused?"Lanjutkan":"Jeda";$("livest").textContent=paused?"Dijeda":"Langsung";$("livebar").classList.toggle("paused",paused);if(!paused){liveEl.scrollTop=liveEl.scrollHeight;pollLog()}};
+$("lcopy").onclick=async()=>{const t=[...liveEl.children].map(d=>d.textContent).join("\n");toast(!t?"Log masih kosong":(await copyText(t))?"Log tersalin ("+t.length+" karakter)":FAIL,!t)};
+function tickClock(){const d=new Date();$("clock").textContent=d.toLocaleTimeString("en-GB",{hour12:false});
+  const o=-d.getTimezoneOffset();$("tzn").textContent="(UTC"+(o>=0?"+":"-")+String(Math.floor(Math.abs(o)/60)).padStart(2,"0")+":"+String(Math.abs(o)%60).padStart(2,"0")+")"}
+setInterval(()=>{if(curTab==="log"&&!document.hidden)tickClock()},1000);tickClock();
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)pollLog()});
+
 $("power").onclick=e=>act(on?"Mematikan":"Memulai",()=>sh(`sh ${MOD}/ksctl ${on?"stop":"start"}`),e.currentTarget);
 $("dd").onclick=e=>{if(!dnsDirect)act("DNS langsung",()=>sh(`sh ${MOD}/ksctl dnsmode direct`),e.currentTarget)};
 $("dt").onclick=e=>{if(dnsDirect)act("DNS lewat tunnel",()=>sh(`sh ${MOD}/ksctl dnsmode tunnel`),e.currentTarget)};

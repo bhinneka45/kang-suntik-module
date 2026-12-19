@@ -15,10 +15,12 @@ import (
 	"time"
 
 	"github.com/bhinneka45/kang-suntik-module/internal/config"
+	"github.com/bhinneka45/kang-suntik-module/internal/pinger"
 	"github.com/bhinneka45/kang-suntik-module/internal/probe"
 	"github.com/bhinneka45/kang-suntik-module/internal/redirect"
 	"github.com/bhinneka45/kang-suntik-module/internal/resolve"
 	"github.com/bhinneka45/kang-suntik-module/internal/tunnel"
+	"github.com/bhinneka45/kang-suntik-module/internal/tz"
 )
 
 // Diisi saat build: -ldflags "-X main.version=..."
@@ -39,6 +41,8 @@ func main() {
 	probeTLS := flag.String("probe-tls-port", "443", "port TLS untuk -probe (kosong = lewati)")
 	probeExtra := flag.Bool("probe-extra", true, "uji tambahan -probe: HTTPS, unduhan, banyak koneksi (perlu internet)")
 	flag.Parse()
+	// Jam log harus sama dengan jam di HP (bawaan Go di Android: UTC).
+	zone, zerr := tz.Apply("")
 
 	if *probeMode {
 		o := probe.Default(*probeIP)
@@ -60,7 +64,11 @@ func main() {
 	if *check {
 		return
 	}
-	log.Printf("ksd versi %s mulai", version)
+	_, off := time.Now().Zone()
+	log.Printf("ksd versi %s mulai (jam HP: zona %s, UTC%+03d:%02d)", version, zone, off/3600, off%3600/60)
+	if zerr != nil {
+		log.Printf("zona waktu tidak dikenal, memakai UTC: %v", zerr)
+	}
 	// Harus sebelum socket apa pun dibuat.
 	if *gid > 0 {
 		if err := syscall.Setgid(*gid); err != nil {
@@ -115,6 +123,22 @@ func main() {
 		last = state
 		exec.Command("sh", filepath.Join(*mod, "notify.sh"), state, detail).Start()
 	}
+	// Ping otomatis: dinyalakan lewat ksctl ping (ping.conf + sinyal USR2).
+	reload := make(chan struct{}, 1)
+	usr2 := make(chan os.Signal, 1)
+	signal.Notify(usr2, syscall.SIGUSR2)
+	go func() {
+		for range usr2 {
+			select {
+			case reload <- struct{}{}:
+			default:
+			}
+		}
+	}()
+	pingConf, logPath := filepath.Join(dir, "ping.conf"), filepath.Join(dir, "ksd.log")
+	go pinger.Run(ctx, func() pinger.Settings { return pinger.Load(pingConf) }, t.Dial,
+		pinger.FileOut(filepath.Join(dir, "ping.last")),
+		func(f string, a ...any) { rotate(logPath, 512<<10); log.Printf(f, a...) }, reload)
 	if *transparent {
 		if err := redirect.Serve(ctx, "127.0.0.1:12345", 1053, cfg.RemoteDNS, t.Dial); err != nil {
 			log.Fatalf("redirect: %v", err)
@@ -122,5 +146,13 @@ func main() {
 	}
 	if err := t.Run(ctx); err != nil {
 		log.Fatal(err)
+	}
+}
+
+// rotate mengosongkan log yang terlalu besar; penulis memakai mode append,
+// jadi daemon tetap menulis ke awal file yang baru.
+func rotate(path string, max int64) {
+	if st, err := os.Stat(path); err == nil && st.Size() > max {
+		os.Truncate(path, 0)
 	}
 }
