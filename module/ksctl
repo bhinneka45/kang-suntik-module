@@ -215,6 +215,15 @@ apptest() {
       *) echo "GAGAL HTTP $H di $IP:80 lewat nc: ${R:-tidak ada balasan}" ;;
     esac
   fi
+  echo "-- resolver sistem Android (jalur DNS yang dipakai aplikasi), mode: $([ "$(dnsflag)" = 1 ] && echo langsung || echo lewat-tunnel)"
+  ok=0; tot=0
+  for H in www.youtube.com i.ytimg.com g.whatsapp.net e1.whatsapp.net www.google.com mmg.whatsapp.net; do
+    t0=$(date +%s)
+    R=$(ping -4 -c 1 -W 5 "$H" 2>&1 | grep -o '([0-9][0-9.]*)' | tr -d '()' | head -n 1)
+    d=$(( $(date +%s) - t0 )); tot=$((tot+1))
+    if [ -n "$R" ]; then ok=$((ok+1)); echo "OK    $H -> $R (${d} dtk)"; else echo "GAGAL $H tidak terjawab (${d} dtk)"; fi
+  done
+  echo "resolver sistem: $ok dari $tot nama terjawab"
   echo "-- paket yang cocok aturan pengalihan"
   iptables -t nat -L KS_NAT -n -v -x 2>&1 | head -n 30
   stats
