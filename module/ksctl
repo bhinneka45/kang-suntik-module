@@ -204,9 +204,10 @@ apptest() {
   # (penandaan jaringan oleh sistem), berbeda dari ksd yang statis.
   echo "-- lewat alat bawaan Android (seperti aplikasi)"
   H=connectivitycheck.gstatic.com
-  IP=$(ping -4 -c 1 -W 4 "$H" 2>&1 | grep -o '([0-9][0-9.]*)' | tr -d '()' | head -n 1)
+  PO=$(ping -4 -c 1 -W 4 "$H" 2>&1)
+  IP=$(echo "$PO" | grep -o '([0-9][0-9.]*)' | tr -d '()' | head -n 1)
   if [ -z "$IP" ]; then
-    echo "GAGAL DNS $H lewat resolver sistem: tidak ada jawaban"
+    echo "GAGAL DNS $H lewat resolver sistem: $(echo "$PO" | head -n 2 | tr '\n' ' ')"
   else
     echo "OK    DNS $H -> $IP lewat resolver sistem"
     R=$(printf 'GET /generate_204 HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n' "$H" | tout 15 nc -w 8 "$IP" 80 2>&1 | head -n 1)
@@ -219,11 +220,25 @@ apptest() {
   ok=0; tot=0
   for H in www.youtube.com i.ytimg.com g.whatsapp.net e1.whatsapp.net www.google.com mmg.whatsapp.net; do
     t0=$(date +%s)
-    R=$(ping -4 -c 1 -W 5 "$H" 2>&1 | grep -o '([0-9][0-9.]*)' | tr -d '()' | head -n 1)
+    PO=$(ping -4 -c 1 -W 5 "$H" 2>&1); pc=$?
+    R=$(echo "$PO" | grep -o '([0-9][0-9.]*)' | tr -d '()' | head -n 1)
     d=$(( $(date +%s) - t0 )); tot=$((tot+1))
-    if [ -n "$R" ]; then ok=$((ok+1)); echo "OK    $H -> $R (${d} dtk)"; else echo "GAGAL $H tidak terjawab (${d} dtk)"; fi
+    if [ -n "$R" ]; then ok=$((ok+1)); echo "OK    $H -> $R (${d} dtk)"
+    else echo "GAGAL $H tidak terjawab (${d} dtk, kode $pc): $(echo "$PO" | head -n 2 | tr '\n' ' ')"; fi
   done
   echo "resolver sistem: $ok dari $tot nama terjawab"
+  # Sebagai uid aplikasi sungguhan (YouTube), karena jalur jaringan root berbeda dari aplikasi.
+  AU=$(pm list packages -U com.google.android.youtube 2>/dev/null | grep -o 'uid:[0-9]*' | head -n 1 | cut -d: -f2)
+  if [ -n "$AU" ] && command -v su >/dev/null 2>&1; then
+    t0=$(date +%s)
+    PO=$(tout 15 su "$AU" -c "ping -4 -c 1 -W 5 www.youtube.com" 2>&1); pc=$?
+    d=$(( $(date +%s) - t0 ))
+    R=$(echo "$PO" | grep -o '([0-9][0-9.]*)' | tr -d '()' | head -n 1)
+    if [ -n "$R" ]; then echo "OK    sebagai uid $AU: www.youtube.com -> $R (${d} dtk)"
+    else echo "GAGAL sebagai uid $AU: www.youtube.com (${d} dtk, kode $pc): $(echo "$PO" | head -n 3 | tr '\n' ' ')"; fi
+  else
+    echo "(uji sebagai uid aplikasi dilewati: uid YouTube/su tidak ditemukan)"
+  fi
   echo "-- paket yang cocok aturan pengalihan"
   iptables -t nat -L KS_NAT -n -v -x 2>&1 | head -n 30
   stats
