@@ -191,7 +191,7 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
 <div class="modal" id="modal"><div class="box"><h3 id="mt"></h3><p id="mp"></p><div class="grid"><button class="s" id="mn">Batal</button><button id="my">Lanjut</button></div></div></div>
 
 <script>
-const UIV="0.3.23";
+const UIV="0.3.24";
 const MOD="/data/adb/modules/kang_suntik", DATA="/data/adb/kang-suntik", CFG=DATA+"/config.json";
 const $=id=>document.getElementById(id);
 let n=0;
@@ -347,9 +347,9 @@ async function save(){
   if(!/^.+:\d+@.+:.+$/.test(s))throw new Error("Server harus berbentuk host:port@user:sandi");
   let c={};try{c=JSON.parse(await sh(`cat ${CFG}`))}catch(_){}
   Object.assign(c,{server:s,payload:$("payload").value,proxy:$("proxy").value.trim(),
-    remote_dns:$("remote_dns").value.trim()||"1.1.1.1:53",keepalive:Math.max(15,parseInt($("keepalive").value)||60)});
+    remote_dns:($("remote_dns").value.trim()||"1.1.1.1").replace(/:(80|443|8080)$/,""),keepalive:Math.max(15,parseInt($("keepalive").value)||60)});
   await sh(`echo ${b64(JSON.stringify(c,null,2))} | base64 -d > ${CFG}.new && chmod 600 ${CFG}.new && mv ${CFG}.new ${CFG}`);
-  $("keepalive").value=c.keepalive;saved=cur();dirty();
+  $("keepalive").value=c.keepalive;$("remote_dns").value=c.remote_dns;saved=cur();dirty();
 }
 $("save").onclick=e=>act("Menyimpan",async()=>{await save();return "Tersimpan"},e.currentTarget);
 $("saverun").onclick=e=>act("Menyimpan",async()=>{await save();await sh(`sh ${MOD}/ksctl restart`);return "Tersimpan dan dimulai ulang"},e.currentTarget);

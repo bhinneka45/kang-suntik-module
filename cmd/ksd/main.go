@@ -61,6 +61,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("konfigurasi: %v", err)
 	}
+	if cfg.Notice != "" {
+		log.Printf("PERHATIAN: %s", cfg.Notice)
+	}
 	if *check {
 		return
 	}

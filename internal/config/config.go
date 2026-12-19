@@ -17,6 +17,7 @@ type Config struct {
 	Listen    string `json:"listen"`     // alamat SOCKS5 lokal
 	DNS       string `json:"dns"`        // dipakai untuk mencari alamat server/proxy
 	KeepAlive int    `json:"keepalive"`  // detik
+	Notice    string `json:"-"`          // peringatan hasil koreksi otomatis
 	RemoteDNS string `json:"remote_dns"` // DNS yang ditanya lewat tunnel
 
 	Addr, User, Pass string `json:"-"`
@@ -55,6 +56,12 @@ func (c *Config) parse() error {
 		c.RemoteDNS = "1.1.1.1:53"
 	}
 	c.DNS, c.RemoteDNS = withPort(c.DNS), withPort(c.RemoteDNS)
+	// Port web (80/443/8080) di kolom DNS hampir pasti salah ketik: server DNS tidak melayani
+	// pencarian nama di sana, sehingga semua DNS aplikasi gagal. Pakai 53.
+	if h, p, err := net.SplitHostPort(c.RemoteDNS); err == nil && (p == "80" || p == "443" || p == "8080") {
+		c.Notice = fmt.Sprintf("remote_dns %s memakai port web %s; dipakai port 53", c.RemoteDNS, p)
+		c.RemoteDNS = net.JoinHostPort(h, "53")
+	}
 	addr, cred, ok := strings.Cut(c.Server, "@")
 	if !ok {
 		return errors.New("server harus berformat host:port@user:pass")

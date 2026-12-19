@@ -34,3 +34,15 @@ func TestParse(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoteDNSPortWeb(t *testing.T) {
+	for _, in := range []string{"8.8.8.8:80", "8.8.8.8:443"} {
+		c := &Config{Server: "a.test:80@u:p", RemoteDNS: in}
+		if err := c.parse(); err != nil {
+			t.Fatal(err)
+		}
+		if c.RemoteDNS != "8.8.8.8:53" || c.Notice == "" {
+			t.Fatalf("%s -> %q (%q)", in, c.RemoteDNS, c.Notice)
+		}
+	}
+}
