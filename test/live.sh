@@ -18,10 +18,13 @@ OUT=$($K ping show)
 for w in "on=1" "target=https://cp.cloudflare.com/generate_204" "interval=60"; do
   echo "$OUT" | grep -q -F "$w" || fail "ping tidak memuat $w"
 done
+$K ping set http://www.google.com/generate_204 1 >/dev/null || fail "interval 1 detik harus diterima"
+$K ping show | grep -q '^interval=1$' || fail "interval 1"
+$K ping set https://cp.cloudflare.com/generate_204 60 >/dev/null
 $K ping off >/dev/null
 $K ping show | grep -q '^on=0$' || fail "ping off"
 $K ping show | grep -q '^interval=60$' || fail "pengaturan hilang setelah off"
-for bad in 'ftp://x 30' 'http://x;reboot 30' 'http://x/a b 30' 'http://x abc' 'http://x 5' 'http://x 99999'; do
+for bad in 'ftp://x 30' 'http://x;reboot 30' 'http://x/a b 30' 'http://x abc' 'http://x 0' 'http://x 99999'; do
   # shellcheck disable=SC2086
   $K ping set $bad >/dev/null 2>&1 && fail "seharusnya ditolak: $bad"
 done

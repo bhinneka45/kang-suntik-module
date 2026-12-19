@@ -12,8 +12,8 @@ import (
 )
 
 func TestParse(t *testing.T) {
-	s := Parse("on=1\ntarget=http://a.test/x\ninterval=5\n")
-	if !s.On || s.Target != "http://a.test/x" || s.Interval != MinInterval {
+	s := Parse("on=1\ntarget=http://a.test/x\ninterval=0\n")
+	if !s.On || s.Target != "http://a.test/x" || s.Interval != DefaultInterval {
 		t.Fatalf("%+v", s)
 	}
 	d := Parse("")

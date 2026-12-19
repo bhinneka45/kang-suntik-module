@@ -125,7 +125,7 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
       </select>
       <input id="pingurl" placeholder="http://contoh.com/" autocapitalize="off" spellcheck="false" style="display:none;margin-top:8px">
       <label for="pingiv">Interval</label>
-      <select id="pingiv"><option value="15">15 detik</option><option value="30">30 detik</option><option value="60">1 menit</option><option value="120">2 menit</option><option value="300">5 menit</option></select>
+      <select id="pingiv"><option value="1">1 detik (boros baterai)</option><option value="15">15 detik</option><option value="30">30 detik</option><option value="60">1 menit</option><option value="120">2 menit</option><option value="300">5 menit</option></select>
       <button id="pingapply" style="width:100%;margin-top:12px">Terapkan</button>
       <div class="hint">Alamat «generate_204» membalas tanpa isi, jadi hemat kuota dan baterai. Ping lewat tunnel, sekaligus menjaga sambungan tetap hidup. Kalau Google lambat, coba Cloudflare.</div>
     </details>
@@ -191,7 +191,7 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
 <div class="modal" id="modal"><div class="box"><h3 id="mt"></h3><p id="mp"></p><div class="grid"><button class="s" id="mn">Batal</button><button id="my">Lanjut</button></div></div></div>
 
 <script>
-const UIV="0.3.30";
+const UIV="0.3.31";
 const MOD="/data/adb/modules/kang_suntik", DATA="/data/adb/kang-suntik", CFG=DATA+"/config.json";
 const $=id=>document.getElementById(id);
 let n=0;
@@ -317,7 +317,7 @@ async function pollLog(){
     }catch(e){}
     logBusy=false;
   }
-  lt=setTimeout(pollLog,1500);
+  lt=setTimeout(pollLog,1000);
 }
 $("lpause").onclick=()=>{paused=!paused;$("lpause").textContent=paused?"Lanjutkan":"Jeda";$("livest").textContent=paused?"Dijeda":"Langsung";$("livebar").classList.toggle("paused",paused);if(!paused){liveEl.scrollTop=liveEl.scrollHeight;pollLog()}};
 $("lcopy").onclick=async()=>{const t=[...liveEl.children].map(d=>d.textContent).join("\n");toast(!t?"Log masih kosong":(await copyText(t))?"Log tersalin ("+t.length+" karakter)":FAIL,!t)};
@@ -403,6 +403,11 @@ $("cr").onclick=e=>act("Menyusun laporan",async()=>{
   toast(FAIL,true);return false},e.currentTarget);
 
 // ---- mulai ----
+// Ping 1 detik: perbarui kartu ping tiap detik (ringan, tanpa dumpsys) selama Beranda terbuka.
+setInterval(async()=>{
+  if(!pingOn||document.hidden||curTab!=="home"||$("pingiv").value!=="1")return;
+  try{showPing(await sh(`sh ${MOD}/ksctl ping show`))}catch(_){}
+},1000);
 let tm;function poll(){clearInterval(tm);if(!document.hidden){refresh();tm=setInterval(refresh,5000)}}
 document.addEventListener("visibilitychange",poll);
 try{tab(sessionStorage.tab||"home")}catch(_){}

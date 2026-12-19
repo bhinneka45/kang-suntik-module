@@ -18,7 +18,7 @@ import (
 const (
 	DefaultTarget   = "http://www.google.com/generate_204"
 	DefaultInterval = 30 * time.Second
-	MinInterval     = 10 * time.Second
+	MinInterval     = 1 * time.Second
 )
 
 // Settings dibaca dari ping.conf (baris kunci=nilai) yang ditulis ksctl.
@@ -134,6 +134,7 @@ func Run(ctx context.Context, load func() Settings, dial func(string) (net.Conn,
 	out func(Result), logf func(string, ...any), reload <-chan struct{}) {
 	s := load()
 	var res Result
+	prevOK := true
 	for {
 		var wait <-chan time.Time
 		var tm *time.Timer
@@ -141,23 +142,34 @@ func Run(ctx context.Context, load func() Settings, dial func(string) (net.Conn,
 			if res.Target != s.Target {
 				res = Result{Target: s.Target}
 			}
+			start := time.Now()
 			d, code, err := Once(ctx, s.Target, dial)
 			res.T, res.Total = time.Now().Unix(), res.Total+1
 			res.Code, res.Err = code, ""
 			if err != nil {
 				res.OK, res.MS, res.Err = false, -1, err.Error()
 				logf("ping %s gagal: %v", s.Target, err)
+				prevOK = false
 			} else {
 				res.OK, res.MS = true, d.Milliseconds()
 				res.OKN++
-				logf("ping %s: %d ms (HTTP %d)", s.Target, res.MS, code)
+				// Interval rapat (<10 dtk) membanjiri log: catat saat pulih dan tiap 30 hasil saja.
+				if s.Interval >= 10*time.Second || !prevOK || res.Total%30 == 1 {
+					logf("ping %s: %d ms (HTTP %d)%s", s.Target, res.MS, code, map[bool]string{true: "", false: " (pulih)"}[prevOK])
+				}
+				prevOK = true
 			}
 			res.Hist = append(res.Hist, res.MS)
 			if len(res.Hist) > 20 {
 				res.Hist = res.Hist[len(res.Hist)-20:]
 			}
 			out(res)
-			tm = time.NewTimer(s.Interval)
+			// Laju tetap: kurangi lama ping dari jeda, supaya interval 1 dtk benar-benar tiap detik.
+			gap := s.Interval - time.Since(start)
+			if gap < 0 {
+				gap = 0
+			}
+			tm = time.NewTimer(gap)
 			wait = tm.C
 		}
 		select {
