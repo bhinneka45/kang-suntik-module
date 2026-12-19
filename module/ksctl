@@ -80,7 +80,7 @@ jobcmd() {
       jobrunning && { echo "masih ada uji yang berjalan"; return 1; }
       SS=""; command -v setsid >/dev/null 2>&1 && SS=setsid
       : > "$JOBOUT"; echo "$2" > "$DATA/job.name"; date +%s > "$JOBRUN"
-      $SS nohup sh -c 'sh "$0" "$1" > "$2" 2>&1; rm -f "$3"' "$MOD/ksctl" "$2" "$JOBOUT" "$JOBRUN" >/dev/null 2>&1 &
+      $SS nohup sh -c 'sh "$0" "$1" > "$2" 2>&1; rm -f "$3"' "$MOD/ksctl" "$2" "$JOBOUT" "$JOBRUN" >/dev/null 2>&1 </dev/null &
       echo started ;;
     read)
       st=done; jobrunning && st=running

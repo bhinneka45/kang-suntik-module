@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8">
+<html lang="id"><head>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Kang Suntik</title>
 <style>
@@ -190,6 +191,7 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
 <div class="modal" id="modal"><div class="box"><h3 id="mt"></h3><p id="mp"></p><div class="grid"><button class="s" id="mn">Batal</button><button id="my">Lanjut</button></div></div></div>
 
 <script>
+const UIV="0.3.23";
 const MOD="/data/adb/modules/kang_suntik", DATA="/data/adb/kang-suntik", CFG=DATA+"/config.json";
 const $=id=>document.getElementById(id);
 let n=0;
@@ -337,7 +339,8 @@ $("eye").onclick=()=>{const p=$("server").type==="password";$("server").type=p?"
 async function load(){
   try{const c=JSON.parse(await sh(`cat ${CFG}`));for(const k of F)$(k).value=c[k]??"";saved=cur();dirty()}
   catch(e){toast("Belum ada config: "+e.message,true)}
-  try{$("ver").textContent="versi "+(await sh(`grep ^version= ${MOD}/module.prop`)).trim().replace("version=","")}catch(_){}
+  try{const v=(await sh(`grep ^version= ${MOD}/module.prop`)).trim().replace("version=","");$("ver").textContent="versi "+v+(v===UIV?"":" · tampilan lama ("+UIV+")");
+    if(v!==UIV)toast("Tampilan lama masih tersimpan. Tutup KernelSU sepenuhnya (geser dari daftar aplikasi) lalu buka lagi.",true)}catch(_){}
 }
 async function save(){
   const s=$("server").value.trim();
