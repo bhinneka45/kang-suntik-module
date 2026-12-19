@@ -13,6 +13,7 @@ import (
 	"net"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -33,6 +34,43 @@ var (
 	activeTCP atomic.Int64
 	silent    []string // koneksi tersambung tapi tidak ada balasan, terbaru terakhir
 )
+
+// dnsLog menyimpan pertanyaan DNS terakhir beserta lama jawabannya (jam dengan milidetik).
+var (
+	dnsLogMu sync.Mutex
+	dnsLog   []string
+)
+
+func dnsNote(line string) {
+	dnsLogMu.Lock()
+	dnsLog = append(dnsLog, line)
+	if len(dnsLog) > 16 {
+		dnsLog = dnsLog[len(dnsLog)-16:]
+	}
+	dnsLogMu.Unlock()
+}
+
+// qinfo mengambil nama dan jenis (A, AAAA, ...) dari pertanyaan DNS.
+func qinfo(q []byte) string {
+	i, name := 12, ""
+	for i < len(q) && q[i] != 0 {
+		l := int(q[i])
+		if i+1+l > len(q) {
+			return "?"
+		}
+		name += string(q[i+1:i+1+l]) + "."
+		i += 1 + l
+	}
+	if i+3 > len(q) {
+		return "?"
+	}
+	t := int(q[i+1])<<8 | int(q[i+2])
+	tn := map[int]string{1: "A", 28: "AAAA", 5: "CNAME", 65: "HTTPS", 15: "MX", 16: "TXT"}[t]
+	if tn == "" {
+		tn = strconv.Itoa(t)
+	}
+	return tn + " " + strings.TrimSuffix(name, ".")
+}
 
 type portStat struct{ conns, dialOK, noReply, up, down int64 }
 
@@ -82,6 +120,11 @@ func Stats() string {
 		s += "  tanpa balasan: " + l + "\n"
 	}
 	portMu.Unlock()
+	dnsLogMu.Lock()
+	for _, l := range dnsLog {
+		s += "  dns: " + l + "\n"
+	}
+	dnsLogMu.Unlock()
 	s += fmt.Sprintf("  koneksi TCP aktif sekarang: %d\n", activeTCP.Load())
 	return s + fmt.Sprintf("TCP dibelokkan ke daemon: %d (berhasil %d, gagal %d)\nTCP gagal terakhir: %s\nDNS diterima: %d (berhasil %d, gagal %d)\nDNS gagal terakhir: %s\n",
 		tcpIn.Load(), tcpOK.Load(), tcpFail.Load(), or(lastTCP),
@@ -280,15 +323,18 @@ func serveUDP(u net.PacketConn, upstream string, dial Dial, sem chan struct{}) {
 			continue // klien akan mengulang
 		}
 		q := append([]byte(nil), buf[:n]...)
+		t0 := time.Now()
 		go func() {
 			defer func() { <-sem }()
 			a, err := query(q, upstream, dial)
 			if err != nil {
 				dnsFail.Add(1)
 				note(&lastDNS, upstream, err)
+				dnsNote(fmt.Sprintf("%s %s GAGAL %v (%.2f dtk)", t0.Format("15:04:05.000"), qinfo(q), err, time.Since(t0).Seconds()))
 				return
 			}
 			dnsOK.Add(1)
+			dnsNote(fmt.Sprintf("%s %s dari %s dijawab %.2f dtk", t0.Format("15:04:05.000"), qinfo(q), from, time.Since(t0).Seconds()))
 			u.WriteTo(a, from)
 		}()
 	}

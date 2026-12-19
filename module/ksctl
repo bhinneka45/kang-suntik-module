@@ -227,18 +227,6 @@ apptest() {
     else echo "GAGAL $H tidak terjawab (${d} dtk, kode $pc): $(echo "$PO" | head -n 2 | tr '\n' ' ')"; fi
   done
   echo "resolver sistem: $ok dari $tot nama terjawab"
-  # Sebagai uid aplikasi sungguhan (YouTube), karena jalur jaringan root berbeda dari aplikasi.
-  AU=$(pm list packages -U com.google.android.youtube 2>/dev/null | grep -o 'uid:[0-9]*' | head -n 1 | cut -d: -f2)
-  if [ -n "$AU" ] && command -v su >/dev/null 2>&1; then
-    t0=$(date +%s)
-    PO=$(tout 15 su "$AU" -c "ping -c 1 -W 5 www.youtube.com" 2>&1); pc=$?
-    d=$(( $(date +%s) - t0 ))
-    R=$(echo "$PO" | grep -o '([0-9][0-9.]*)' | tr -d '()' | head -n 1)
-    if [ -n "$R" ]; then echo "OK    sebagai uid $AU: www.youtube.com -> $R (${d} dtk)"
-    else echo "GAGAL sebagai uid $AU: www.youtube.com (${d} dtk, kode $pc): $(echo "$PO" | head -n 3 | tr '\n' ' ')"; fi
-  else
-    echo "(uji sebagai uid aplikasi dilewati: uid YouTube/su tidak ditemukan)"
-  fi
   echo "-- paket yang cocok aturan pengalihan"
   iptables -t nat -L KS_NAT -n -v -x 2>&1 | head -n 30
   stats
