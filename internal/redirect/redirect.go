@@ -44,8 +44,8 @@ var (
 func dnsNote(line string) {
 	dnsLogMu.Lock()
 	dnsLog = append(dnsLog, line)
-	if len(dnsLog) > 16 {
-		dnsLog = dnsLog[len(dnsLog)-16:]
+	if len(dnsLog) > 24 {
+		dnsLog = dnsLog[len(dnsLog)-24:]
 	}
 	dnsLogMu.Unlock()
 }
@@ -70,6 +70,21 @@ func qinfo(q []byte) string {
 		tn = strconv.Itoa(t)
 	}
 	return tn + " " + strings.TrimSuffix(name, ".")
+}
+
+// tcpLog menyimpan koneksi TCP terakhir: tujuan, lama menyambung, byte dan lama hidup.
+var (
+	tcpLogMu sync.Mutex
+	tcpLog   []string
+)
+
+func tcpNote(line string) {
+	tcpLogMu.Lock()
+	tcpLog = append(tcpLog, line)
+	if len(tcpLog) > 30 {
+		tcpLog = tcpLog[len(tcpLog)-30:]
+	}
+	tcpLogMu.Unlock()
 }
 
 type portStat struct{ conns, dialOK, noReply, up, down int64 }
@@ -120,6 +135,11 @@ func Stats() string {
 		s += "  tanpa balasan: " + l + "\n"
 	}
 	portMu.Unlock()
+	tcpLogMu.Lock()
+	for _, l := range tcpLog {
+		s += "  tcp: " + l + "\n"
+	}
+	tcpLogMu.Unlock()
 	dnsLogMu.Lock()
 	for _, l := range dnsLog {
 		s += "  dns: " + l + "\n"
@@ -233,10 +253,13 @@ func transparent(c net.Conn, dial Dial) {
 	}
 	ok := false
 	t0 := time.Now()
+	var dialMs int64 = -1
 	activeTCP.Add(1)
 	defer activeTCP.Add(-1)
 	up, down := forwardN(c, dst, func(a string) (net.Conn, error) {
+		d0 := time.Now()
 		r, err := dial(a)
+		dialMs = time.Since(d0).Milliseconds()
 		if err != nil {
 			tcpFail.Add(1)
 			note(&lastTCP, a, err)
@@ -246,6 +269,7 @@ func transparent(c net.Conn, dial Dial) {
 		}
 		return r, err
 	})
+	tcpNote(fmt.Sprintf("%s %s sambung %d ms, kirim %d B, terima %d B, lama %.1f dtk%s", t0.Format("15:04:05.000"), dst, dialMs, up, down, time.Since(t0).Seconds(), map[bool]string{true: "", false: " GAGAL"}[ok]))
 	portMu.Lock()
 	ps := ports[portOf(dst)]
 	if ps == nil {
