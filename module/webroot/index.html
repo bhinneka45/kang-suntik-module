@@ -1,41 +1,142 @@
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Kang Suntik</title>
 <style>
-:root{color-scheme:dark light;--bg:#101418;--fg:#e6e9ec;--mut:#8b96a0;--card:#1a2027;--ln:#2b343d;--ok:#3fb86f;--bad:#e5534b;--acc:#4c9aff}
-@media(prefers-color-scheme:light){:root{--bg:#f4f6f8;--fg:#1b2127;--mut:#5d6872;--card:#fff;--ln:#d5dbe1}}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif;padding:16px;max-width:560px;margin:auto}
-h1{font-size:20px;margin:4px 0 12px}
-.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:14px;margin-bottom:12px}
-.st{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:600}
-.dot{width:12px;height:12px;border-radius:50%;background:var(--mut)}
-.connected .dot{background:var(--ok)}.failed .dot{background:var(--bad)}.connecting .dot{background:var(--acc)}
-.det{color:var(--mut);font-size:13px;margin-top:4px;word-break:break-word}
-label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
-input,textarea{width:100%;box-sizing:border-box;background:var(--bg);color:var(--fg);border:1px solid var(--ln);border-radius:8px;padding:10px;font:14px ui-monospace,monospace}
-textarea{min-height:90px}
-.row{display:flex;gap:8px;margin-top:12px}
-button{flex:1;padding:12px;border:0;border-radius:10px;font-size:15px;font-weight:600;background:var(--acc);color:#fff}
-button.s{background:var(--ln);color:var(--fg)}button.d{background:var(--bad)}
-button:disabled{opacity:.5}
-pre{user-select:text;-webkit-user-select:text;white-space:pre-wrap;word-break:break-word;font-size:12px;max-height:260px;overflow:auto;margin:0}
-#msg{min-height:18px;font-size:13px;color:var(--mut);margin-top:8px}
+:root{color-scheme:dark light;--bg:#0f1318;--sf:#171d24;--sf2:#1f2730;--fg:#e8ecef;--mut:#8f9aa5;--ln:#2a343e;--acc:#4c9aff;--accfg:#06121f;--ok:#3fb86f;--bad:#ef5b52;--warn:#e3a008;--sh:0 1px 2px rgba(0,0,0,.35)}
+@media(prefers-color-scheme:light){:root{--bg:#f3f5f8;--sf:#fff;--sf2:#eaeef2;--fg:#182028;--mut:#5b6773;--ln:#d6dce2;--acc:#1f6feb;--accfg:#fff;--sh:0 1px 2px rgba(20,30,40,.08)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:0 16px calc(84px + env(safe-area-inset-bottom));max-width:560px;margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;padding:calc(14px + env(safe-area-inset-top)) 2px 10px}
+h1{font-size:19px;margin:0;letter-spacing:.2px}
+.ver{font-size:12px;color:var(--mut)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:5px 10px;border-radius:99px;background:var(--sf2);color:var(--mut)}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+.pill.connected{color:var(--ok)}.pill.connected i{background:var(--ok)}
+.pill.failed{color:var(--bad)}.pill.failed i{background:var(--bad)}
+.pill.connecting{color:var(--acc)}.pill.connecting i{background:var(--acc);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:16px;padding:16px;margin-bottom:12px;box-shadow:var(--sh)}
+.card h2{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--mut);margin:0 0 12px}
+.hero{text-align:center;padding:22px 16px 18px}
+.power{width:112px;height:112px;border-radius:50%;border:0;margin:4px auto 14px;display:grid;place-items:center;background:var(--sf2);color:var(--mut);box-shadow:inset 0 0 0 3px var(--ln);transition:.2s}
+.power svg{width:46px;height:46px}
+.hero.connected .power{background:var(--ok);color:#fff;box-shadow:0 0 0 8px color-mix(in srgb,var(--ok) 22%,transparent)}
+.hero.connecting .power{background:var(--acc);color:var(--accfg);box-shadow:0 0 0 8px color-mix(in srgb,var(--acc) 22%,transparent);animation:pulse 1.4s infinite}
+.hero.failed .power{background:var(--bad);color:#fff;box-shadow:0 0 0 8px color-mix(in srgb,var(--bad) 22%,transparent)}
+.stt{font-size:22px;font-weight:700}
+.det{color:var(--mut);font-size:13px;margin-top:4px;word-break:break-word;min-height:20px}
+.hint{font-size:12px;color:var(--mut);margin-top:12px}
+.chips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+.chip{font-size:12px;background:var(--sf2);color:var(--mut);padding:5px 10px;border-radius:99px}
+.chip b{color:var(--fg);font-weight:600}
+.banner{display:none;gap:10px;align-items:flex-start;background:color-mix(in srgb,var(--warn) 16%,var(--sf));border:1px solid var(--warn);border-radius:12px;padding:12px;margin-bottom:12px;font-size:13px}
+.banner.on{display:flex}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--sf2);border-radius:12px;padding:4px;gap:4px}
+.seg button{background:transparent;color:var(--mut);padding:11px 6px;border-radius:9px;font-size:14px}
+.seg button.on{background:var(--sf);color:var(--fg);box-shadow:var(--sh)}
+label{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:600;margin:14px 0 6px}
+label small{font-weight:400;color:var(--mut);font-size:12px}
+.fld{position:relative}
+input,textarea{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln);border-radius:12px;padding:13px;font:14px ui-monospace,SFMono-Regular,Menlo,monospace;min-height:48px}
+input:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:-1px;border-color:transparent}
+textarea{min-height:104px;resize:vertical}
+.eye{position:absolute;right:6px;top:6px;width:auto;min-height:36px;padding:0 12px;background:var(--sf2);color:var(--mut);font-size:12px;border-radius:9px}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:0 14px;min-height:48px;background:var(--acc);color:var(--accfg);cursor:pointer;transition:.15s}
+button:active:not(:disabled){transform:scale(.98);filter:brightness(.92)}
+button.s{background:var(--sf2);color:var(--fg)}
+button.d{background:var(--bad);color:#fff}
+button:disabled{opacity:.45}
+button.busy::after{content:"";display:inline-block;width:14px;height:14px;margin-left:8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-2px;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid .full{grid-column:1/-1}
+.tool{text-align:left;padding:12px 14px;min-height:64px;display:flex;flex-direction:column;justify-content:center;gap:2px;background:var(--sf2);color:var(--fg)}
+.tool small{font-weight:400;color:var(--mut);font-size:12px}
+.savebar{position:sticky;bottom:calc(68px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin:14px -16px 0;padding:10px 16px;background:linear-gradient(to top,var(--bg) 70%,transparent)}
+.dirty{font-size:12px;color:var(--warn);min-height:18px;margin-top:8px}
+pre{user-select:text;-webkit-user-select:text;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,monospace;max-height:55vh;overflow:auto;margin:12px 0 0;background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:12px;min-height:88px;color:var(--fg)}
+pre:empty::before{content:"Hasil uji atau log tampil di sini.";color:var(--mut)}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--sf);border-top:1px solid var(--ln);display:flex;justify-content:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav .in{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;width:100%;max-width:544px}
+nav button{background:transparent;color:var(--mut);flex-direction:column;display:flex;align-items:center;justify-content:center;gap:2px;font-size:12px;min-height:56px;padding:4px}
+nav button svg{width:22px;height:22px}
+nav button.on{color:var(--acc)}
+section{display:none}section.on{display:block}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));max-width:528px;margin:auto;background:var(--fg);color:var(--bg);padding:12px 14px;border-radius:12px;font-size:13px;opacity:0;transform:translateY(8px);pointer-events:none;transition:.2s;z-index:9;word-break:break-word}
+#toast.on{opacity:1;transform:none}
+#toast.err{background:var(--bad);color:#fff}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:24px;z-index:20}
+.modal.on{display:flex}
+.modal .box{background:var(--sf);border-radius:16px;padding:20px;max-width:380px;width:100%}
+.modal h3{margin:0 0 8px;font-size:17px}.modal p{margin:0 0 16px;color:var(--mut);font-size:14px}
+.modal .grid{margin:0}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
-<h1>Kang Suntik</h1>
-<div class="card"><div id="st" class="st stopped"><span class="dot"></span><span id="stt">Memuat…</span></div>
-<div class="det" id="det"></div>
-<div class="row"><button id="go">Mulai</button><button id="stop" class="d">Matikan</button></div>
-<div class="row"><button class="s" id="dd">DNS langsung</button><button class="s" id="dt">DNS lewat tunnel</button></div><div id="msg"></div></div>
-<div class="card"><b>Pengaturan</b>
-<label>Server (host:port@user:pass)</label><input id="server" autocapitalize="off" autocomplete="off" spellcheck="false">
-<label>Payload</label><textarea id="payload" spellcheck="false"></textarea>
-<label>Remote proxy (host:port, kosongkan jika tidak ada)</label><input id="proxy" autocapitalize="off">
-<label>DNS lewat tunnel (contoh 1.1.1.1:53; port otomatis :53)</label><input id="remote_dns">
-<label>Keepalive (detik, minimal 15)</label><input id="keepalive" type="number" min="15">
-<div class="row"><button id="save" class="s">Simpan</button><button id="saverun">Simpan &amp; mulai ulang</button></div></div>
-<div class="card"><b>Log</b><div class="row"><button class="s" id="rl">Muat log</button><button class="s" id="dg">Diagnosa koneksi</button><button class="s" id="at">Uji jalur aplikasi</button></div>
-<div class="row"><button class="s" id="cp">Salin yang tampil</button><button id="cr">Salin laporan lengkap</button></div><pre id="log"></pre></div>
+<header><div><h1>Kang Suntik</h1><div class="ver" id="ver"></div></div><span class="pill" id="pill"><i></i><span id="pilltxt">Memuat</span></span></header>
+
+<section id="t-home" class="on">
+  <div class="banner" id="vpnwarn"><span>⚠️</span><span id="vpnwarntxt"></span></div>
+  <div class="card hero" id="hero">
+    <button class="power" id="power" aria-label="Mulai atau matikan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></button>
+    <div class="stt" id="stt">Memuat…</div>
+    <div class="det" id="det"></div>
+    <div class="chips"><span class="chip">Pengalihan: <b id="c-fw">?</b></span><span class="chip">DNS: <b id="c-dns">?</b></span></div>
+    <div class="hint" id="powerhint">Ketuk tombol untuk menyalakan atau mematikan.</div>
+  </div>
+  <div class="card"><h2>Mode DNS</h2>
+    <div class="seg"><button id="dd">Langsung</button><button id="dt">Lewat tunnel</button></div>
+    <div class="hint" id="dnshint"></div>
+  </div>
+</section>
+
+<section id="t-set">
+  <div class="card"><h2>Akun &amp; koneksi</h2>
+    <label for="server">Server <small>host:port@user:sandi</small></label>
+    <div class="fld"><input id="server" type="password" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="eye" id="eye" type="button">Tampilkan</button></div>
+    <label for="payload">Payload <small>boleh pakai [crlf] [split] [host]</small></label>
+    <textarea id="payload" spellcheck="false"></textarea>
+    <label for="proxy">Remote proxy <small>host:port, kosongkan jika tidak ada</small></label>
+    <input id="proxy" autocapitalize="off" spellcheck="false">
+  </div>
+  <div class="card"><h2>Lanjutan</h2>
+    <label for="remote_dns">DNS lewat tunnel <small>port otomatis :53</small></label>
+    <input id="remote_dns" inputmode="decimal" placeholder="1.1.1.1:53">
+    <label for="keepalive">Keepalive <small>detik, minimal 15</small></label>
+    <input id="keepalive" type="number" min="15" inputmode="numeric">
+  </div>
+  <div class="dirty" id="dirty"></div>
+  <div class="savebar"><button class="s" id="save">Simpan</button><button id="saverun">Simpan &amp; mulai ulang</button></div>
+</section>
+
+<section id="t-tools">
+  <div class="card"><h2>Bagikan ke Claude</h2>
+    <button id="cr" style="width:100%">Salin laporan lengkap</button>
+    <div class="hint">Memuat status, log, dan hasil uji. Sandi, server, payload, dan proxy disamarkan.</div>
+  </div>
+  <div class="card"><h2>Pengujian</h2>
+    <div class="grid">
+      <button class="tool" id="at">Uji jalur aplikasi<small>Seperti WA dan YouTube</small></button>
+      <button class="tool" id="dg">Diagnosa koneksi<small>Tunnel mati sementara</small></button>
+      <button class="tool full" id="rl">Muat log<small>Seluruh catatan daemon</small></button>
+    </div>
+  </div>
+  <div class="card"><h2>Hasil</h2>
+    <div class="grid"><button class="s" id="cp">Salin yang tampil</button><button class="s" id="clr">Bersihkan</button></div>
+    <pre id="log"></pre>
+  </div>
+</section>
+
+<nav><div class="in">
+  <button class="on" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Beranda</button>
+  <button data-tab="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Pengaturan</button>
+  <button data-tab="tools"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5 5L3 18l3 3 6.7-6.7a4 4 0 0 0 5-5l-2.5 2.5-2.2-.6-.6-2.2z"/></svg>Alat</button>
+</div></nav>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div class="modal" id="modal"><div class="box"><h3 id="mt"></h3><p id="mp"></p><div class="grid"><button class="s" id="mn">Batal</button><button id="my">Lanjut</button></div></div></div>
+
 <script>
 const MOD="/data/adb/modules/kang_suntik", DATA="/data/adb/kang-suntik", CFG=DATA+"/config.json";
 const $=id=>document.getElementById(id);
@@ -45,42 +146,89 @@ function sh(cmd){return new Promise((res,rej)=>{
   const cb="_cb"+(n++);
   window[cb]=(code,out,err)=>{delete window[cb];code===0?res(out):rej(new Error(err||out||"kode "+code))};
   ksu.exec(cmd,"{}",cb)})}
-const q=s=>"'"+s.replace(/'/g,"'\\''")+"'";
 const b64=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+
+// ---- umpan balik ----
+let tt;function toast(t,err){const e=$("toast");e.textContent=t;e.className="on"+(err?" err":"");clearTimeout(tt);tt=setTimeout(()=>e.className="",err?6000:3200)}
+function ask(title,text,okLabel){return new Promise(r=>{$("mt").textContent=title;$("mp").textContent=text;$("my").textContent=okLabel||"Lanjut";
+  const m=$("modal");m.classList.add("on");const done=v=>{m.classList.remove("on");$("my").onclick=$("mn").onclick=null;r(v)};$("my").onclick=()=>done(true);$("mn").onclick=()=>done(false)})}
+let busyBtn=null;
+async function act(label,fn,btn){
+  const all=document.querySelectorAll("button");all.forEach(b=>b.disabled=true);
+  if(btn){btn.classList.add("busy");busyBtn=btn}
+  try{const o=await fn();if(o!==false)toast((o||label+" selesai").toString().trim())}
+  catch(e){toast("Gagal: "+e.message,true)}
+  finally{all.forEach(b=>b.disabled=false);if(busyBtn){busyBtn.classList.remove("busy");busyBtn=null}refresh()}
+}
+
+// ---- tab ----
+function tab(t){document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id==="t-"+t));
+  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));window.scrollTo(0,0);try{sessionStorage.tab=t}catch(_){}}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+
+// ---- status ----
 const names={connected:"Tersambung",connecting:"Menyambung…",failed:"Gagal / terputus",stopped:"Mati"};
+let on=false,dnsDirect=false;
 async function refresh(){
   try{
     const [s,run]=await Promise.all([sh(`sh ${MOD}/ksctl state`),sh(`sh ${MOD}/ksctl status`)]);
     const [state,...d]=s.trim().split("\n");
-    const rl=run.trim().split("\n"); const on=rl[0]==="jalan"; const k=on?state:"stopped";
-    $("st").className="st "+k;$("stt").textContent=names[k]||k;$("det").textContent=(on?d.join(" ")+" · ":"")+"Pengalihan jaringan: "+((rl[1]||"").replace("pengalihan ","")||"?");
-  }catch(e){$("stt").textContent="Tidak terbaca";$("det").textContent=e.message}
+    const rl=run.trim().split("\n");
+    on=rl[0]==="jalan";const k=on?state:"stopped";
+    const fw=(rl.find(l=>l.startsWith("pengalihan "))||"").replace("pengalihan ","")||"?";
+    const dm=(rl.find(l=>l.startsWith("mode DNS: "))||"").replace("mode DNS: ","");
+    const warn=rl.find(l=>l.startsWith("PERHATIAN"));
+    dnsDirect=dm==="langsung";
+    $("hero").className="card hero "+k;$("pill").className="pill "+k;
+    $("pilltxt").textContent=names[k]||k;$("stt").textContent=names[k]||k;
+    $("det").textContent=on?d.join(" ").trim():"Tunnel tidak berjalan";
+    $("c-fw").textContent=fw;$("c-dns").textContent=dm?(dnsDirect?"langsung":"lewat tunnel"):"?";
+    $("powerhint").textContent=on?"Ketuk tombol untuk mematikan.":"Ketuk tombol untuk menyalakan.";
+    $("vpnwarn").classList.toggle("on",!!warn);if(warn)$("vpnwarntxt").textContent=warn.replace("PERHATIAN: ","");
+    $("dd").classList.toggle("on",dnsDirect);$("dt").classList.toggle("on",dm!==""&&!dnsDirect);
+    $("dnshint").textContent=dnsDirect
+      ?"Nama situs dicari lewat DNS operator. Lebih ringan, tetapi sebagian alamat cache operator mungkin tak terjangkau dari server."
+      :"Nama situs dicari lewat tunnel (DNS di server). Lebih rapi, tetapi tergantung jalur DNS sistem.";
+  }catch(e){$("stt").textContent="Tidak terbaca";$("det").textContent=e.message;$("pilltxt").textContent="?"}
 }
+$("power").onclick=e=>act(on?"Mematikan":"Memulai",()=>sh(`sh ${MOD}/ksctl ${on?"stop":"start"}`),e.currentTarget);
+$("dd").onclick=e=>{if(!dnsDirect)act("DNS langsung",()=>sh(`sh ${MOD}/ksctl dnsmode direct`),e.currentTarget)};
+$("dt").onclick=e=>{if(dnsDirect)act("DNS lewat tunnel",()=>sh(`sh ${MOD}/ksctl dnsmode tunnel`),e.currentTarget)};
+
+// ---- pengaturan ----
+const F=["server","payload","proxy","remote_dns","keepalive"];let saved={};
+const cur=()=>Object.fromEntries(F.map(k=>[k,$(k).value]));
+function dirty(){const d=F.some(k=>$(k).value!==saved[k]);$("dirty").textContent=d?"Ada perubahan yang belum disimpan.":""}
+F.forEach(k=>$(k).addEventListener("input",dirty));
+$("eye").onclick=()=>{const p=$("server").type==="password";$("server").type=p?"text":"password";$("eye").textContent=p?"Sembunyikan":"Tampilkan"};
 async function load(){
-  try{const c=JSON.parse(await sh(`cat ${CFG}`));
-    for(const k of["server","payload","proxy","remote_dns","keepalive"])$(k).value=c[k]??""}catch(e){$("msg").textContent="Belum ada config: "+e.message}
+  try{const c=JSON.parse(await sh(`cat ${CFG}`));for(const k of F)$(k).value=c[k]??"";saved=cur();dirty()}
+  catch(e){toast("Belum ada config: "+e.message,true)}
+  try{$("ver").textContent="versi "+(await sh(`grep ^version= ${MOD}/module.prop`)).trim().replace("version=","")}catch(_){}
 }
 async function save(){
+  const s=$("server").value.trim();
+  if(!/^.+:\d+@.+:.+$/.test(s))throw new Error("Server harus berbentuk host:port@user:sandi");
   let c={};try{c=JSON.parse(await sh(`cat ${CFG}`))}catch(_){}
-  Object.assign(c,{server:$("server").value.trim(),payload:$("payload").value,proxy:$("proxy").value.trim(),
-    remote_dns:$("remote_dns").value.trim()||"1.1.1.1:53",keepalive:parseInt($("keepalive").value)||60});
+  Object.assign(c,{server:s,payload:$("payload").value,proxy:$("proxy").value.trim(),
+    remote_dns:$("remote_dns").value.trim()||"1.1.1.1:53",keepalive:Math.max(15,parseInt($("keepalive").value)||60)});
   await sh(`echo ${b64(JSON.stringify(c,null,2))} | base64 -d > ${CFG}.new && chmod 600 ${CFG}.new && mv ${CFG}.new ${CFG}`);
-  $("msg").textContent="Tersimpan";
+  $("keepalive").value=c.keepalive;saved=cur();dirty();
 }
-async function act(label,fn){
-  document.querySelectorAll("button").forEach(b=>b.disabled=true);$("msg").textContent=label+"…";
-  try{const o=await fn();$("msg").textContent=(o||label+" selesai").trim()}catch(e){$("msg").textContent="Gagal: "+e.message}
-  document.querySelectorAll("button").forEach(b=>b.disabled=false);refresh();
+$("save").onclick=e=>act("Menyimpan",async()=>{await save();return "Tersimpan"},e.currentTarget);
+$("saverun").onclick=e=>act("Menyimpan",async()=>{await save();await sh(`sh ${MOD}/ksctl restart`);return "Tersimpan dan dimulai ulang"},e.currentTarget);
+
+// ---- alat ----
+const out=t=>{$("log").textContent=t;$("log").scrollTop=0};
+async function run(btn,label,cmd,wait){
+  tab("tools");out(wait);
+  await act(label,async()=>{try{out(await sh(cmd));return label+" selesai"}catch(e){out(e.message);throw e}},btn);
 }
-$("go").onclick=()=>act("Memulai",()=>sh(`sh ${MOD}/ksctl start`));
-$("stop").onclick=()=>act("Mematikan",()=>sh(`sh ${MOD}/ksctl stop`));
-$("dd").onclick=()=>act("DNS langsung",()=>sh(`sh ${MOD}/ksctl dnsmode direct`));
-$("dt").onclick=()=>act("DNS lewat tunnel",()=>sh(`sh ${MOD}/ksctl dnsmode tunnel`));
-$("save").onclick=()=>act("Menyimpan",save);
-$("saverun").onclick=()=>act("Menyimpan",async()=>{await save();return sh(`sh ${MOD}/ksctl restart`)});
-$("at").onclick=()=>{$("log").textContent="Menguji jalur aplikasi (sampai 1 menit)…";act("Uji jalur aplikasi",async()=>{try{$("log").textContent=await sh(`sh ${MOD}/ksctl apptest`)}catch(e){$("log").textContent=e.message}})};
-$("dg").onclick=()=>{if(!confirm("Tunnel dimatikan sementara selama diagnosa (sekitar 1 menit). Lanjut?"))return;
-  $("log").textContent="Menjalankan diagnosa…";act("Diagnosa",async()=>{try{$("log").textContent=await sh(`sh ${MOD}/ksctl diag`)}catch(e){$("log").textContent=e.message}})};
+$("at").onclick=e=>run(e.currentTarget,"Uji jalur aplikasi",`sh ${MOD}/ksctl apptest`,"Menguji jalur aplikasi (sampai 1–2 menit)…");
+$("dg").onclick=async e=>{const b=e.currentTarget;if(!await ask("Diagnosa koneksi","Tunnel dimatikan sementara selama diagnosa (sekitar 1 menit). Nyalakan lagi lewat tombol di Beranda.","Mulai diagnosa"))return;
+  run(b,"Diagnosa",`sh ${MOD}/ksctl diag`,"Menjalankan diagnosa…")};
+$("rl").onclick=async e=>{await act("Muat log",async()=>{out(await sh(`sh ${MOD}/ksctl log all`));return "Log dimuat"},e.currentTarget)};
+$("clr").onclick=()=>out("");
 async function copyText(s){
   try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(s);return true}}catch(_){}
   const ta=document.createElement("textarea");ta.value=s;ta.style.cssText="position:fixed;opacity:0;top:0";
@@ -88,14 +236,16 @@ async function copyText(s){
   let ok=false;try{ok=document.execCommand("copy")}catch(_){}
   ta.remove();return ok;
 }
-const FAIL="Gagal menyalin otomatis. Teks ada di kotak Log; tekan lama untuk memilih lalu salin.";
-$("cp").onclick=async()=>{const t=$("log").textContent;$("msg").textContent=!t?"Belum ada teks. Muat log atau jalankan diagnosa dulu.":(await copyText(t))?"Tersalin ("+t.length+" karakter)":FAIL};
-$("cr").onclick=()=>act("Menyusun laporan",async()=>{
-  const r=await sh(`sh ${MOD}/ksctl report`);$("log").textContent=r;
-  return (await copyText(r))?"Laporan tersalin ("+r.length+" karakter). Tempel di chat. Sandi dan payload sudah disamarkan.":FAIL});
-$("rl").onclick=async()=>{try{$("log").textContent=await sh(`sh ${MOD}/ksctl log all`)}catch(e){$("log").textContent=e.message}};
-// Polling hanya saat halaman terlihat.
+const FAIL="Gagal menyalin otomatis. Teks ada di kotak Hasil; tekan lama untuk memilih lalu salin.";
+$("cp").onclick=async()=>{const t=$("log").textContent;toast(!t?"Belum ada teks. Muat log atau jalankan uji dulu.":(await copyText(t))?"Tersalin ("+t.length+" karakter)":FAIL,!t)};
+$("cr").onclick=e=>act("Menyusun laporan",async()=>{
+  const r=await sh(`sh ${MOD}/ksctl report`);out(r);
+  if(await copyText(r))return "Laporan tersalin ("+r.length+" karakter). Tempel di chat.";
+  toast(FAIL,true);return false},e.currentTarget);
+
+// ---- mulai ----
 let tm;function poll(){clearInterval(tm);if(!document.hidden){refresh();tm=setInterval(refresh,5000)}}
 document.addEventListener("visibilitychange",poll);
+try{tab(sessionStorage.tab||"home")}catch(_){}
 load();poll();
 </script></body></html>

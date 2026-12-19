@@ -51,6 +51,7 @@ status() {
   running && echo jalan || echo berhenti
   V=$(othervpn); [ -n "$V" ] && echo "PERHATIAN: ada VPN lain aktif ($V). Matikan dulu agar modul bisa bekerja dan hasil uji sah."
   iptables -t nat -C OUTPUT -j KS_NAT 2>/dev/null && echo "pengalihan aktif" || echo "pengalihan mati"
+  echo "mode DNS: $([ "$(dnsflag)" = 1 ] && echo langsung || echo lewat-tunnel)"
 }
 
 # Laporan lengkap untuk dibagikan. Sandi, server, payload dan proxy disamarkan;
