@@ -78,8 +78,9 @@ jobcmd() {
     start)
       case "$2" in apptest|diag|jobtest) ;; *) echo "pekerjaan tidak dikenal"; return 1 ;; esac
       jobrunning && { echo "masih ada uji yang berjalan"; return 1; }
+      SS=""; command -v setsid >/dev/null 2>&1 && SS=setsid
       : > "$JOBOUT"; echo "$2" > "$DATA/job.name"; date +%s > "$JOBRUN"
-      nohup sh -c 'sh "$0" "$1" > "$2" 2>&1; rm -f "$3"' "$MOD/ksctl" "$2" "$JOBOUT" "$JOBRUN" >/dev/null 2>&1 &
+      $SS nohup sh -c 'sh "$0" "$1" > "$2" 2>&1; rm -f "$3"' "$MOD/ksctl" "$2" "$JOBOUT" "$JOBRUN" >/dev/null 2>&1 &
       echo started ;;
     read)
       st=done; jobrunning && st=running
@@ -122,8 +123,14 @@ start() {
   running && { echo "sudah berjalan"; return 0; }
   [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 262144 ] && : > "$LOG"
   "$MOD/ksd" -check >> "$LOG" 2>&1 || { echo "konfigurasi salah, cek: ksctl log"; return 1; }
-  nohup "$MOD/ksd" -mod "$MOD" -gid $GID -transparent >> "$LOG" 2>&1 &
-  echo $! > "$PID"
+  # Sesi sendiri (setsid) supaya tidak ikut mati saat WebUI/KernelSU ditutup; pembungkus
+  # mencatat kode keluar agar kematian diam-diam (SIGKILL=137, SIGHUP=129) terlihat di log.
+  SS=""; command -v setsid >/dev/null 2>&1 && SS=setsid
+  # shellcheck disable=SC2086
+  $SS nohup sh -c '"$1" -mod "$2" -gid "$3" -transparent >> "$5" 2>&1 </dev/null &
+    p=$!; echo $p > "$4"; wait $p; c=$?
+    echo "$(date "+%Y/%m/%d %H:%M:%S") ksd berhenti (kode $c; 137=dibunuh sistem, 129=HUP, 143=dihentikan)" >> "$5"' \
+    sh "$MOD/ksd" "$MOD" $GID "$PID" "$LOG" >/dev/null 2>&1 </dev/null &
   sleep 1
   running || { echo "gagal jalan, cek: ksctl log"; return 1; }
   if ! KS_DNS_DIRECT=$(dnsflag) sh "$MOD/fw.sh" up $GID >> "$LOG" 2>&1; then
