@@ -119,6 +119,19 @@ dnsmode() {
   fi
 }
 
+# Proses yang lahir dari aplikasi (KernelSU manager lewat WebUI) masuk cgroup aplikasi itu, dan
+# Android membekukan cgroup tersebut saat aplikasi di latar belakang: daemon ikut macet.
+# Pindahkan daemon ke cgroup akar agar tidak ikut dibekukan.
+cgroup_of() { head -n 2 "/proc/$1/cgroup" 2>/dev/null | tr '\n' ' '; }
+escape_cgroup() {
+  p=$1; before=$(cgroup_of "$p"); moved=tidak
+  for f in /sys/fs/cgroup/cgroup.procs /dev/cg2_bpf/cgroup.procs /dev/memcg/cgroup.procs; do
+    [ -w "$f" ] || continue
+    echo "$p" > "$f" 2>/dev/null && { moved=$f; break; }
+  done
+  echo "$(date "+%Y/%m/%d %H:%M:%S") cgroup ksd: sebelum=[$before] sesudah=[$(cgroup_of "$p")] pindah=$moved" >> "$LOG"
+}
+
 start() {
   running && { echo "sudah berjalan"; return 0; }
   [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 262144 ] && : > "$LOG"
@@ -133,6 +146,7 @@ start() {
     sh "$MOD/ksd" "$MOD" $GID "$PID" "$LOG" >/dev/null 2>&1 </dev/null &
   sleep 1
   running || { echo "gagal jalan, cek: ksctl log"; return 1; }
+  escape_cgroup "$(cat "$PID")"
   if ! KS_DNS_DIRECT=$(dnsflag) sh "$MOD/fw.sh" up $GID >> "$LOG" 2>&1; then
     echo "aturan jaringan gagal, cek: ksctl log"; stop; return 1
   fi
@@ -156,6 +170,7 @@ report() {
   status
   echo "mode DNS: $([ "$(dnsflag)" = 1 ] && echo langsung || echo lewat-tunnel)"
   echo "state: $(tr '\n' ' ' < "$DATA/state" 2>/dev/null)"
+  running && echo "cgroup daemon: $(cgroup_of "$(cat "$PID")")"
   echo "== ping otomatis =="
   pingcmd show
   echo "== log (60 baris terakhir; jam = jam HP) =="
