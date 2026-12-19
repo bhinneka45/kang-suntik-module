@@ -130,6 +130,13 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
       <div class="hint">Alamat «generate_204» membalas tanpa isi, jadi hemat kuota dan baterai. Ping lewat tunnel, sekaligus menjaga sambungan tetap hidup. Kalau Google lambat, coba Cloudflare.</div>
     </details>
   </div>
+  <div class="card"><h2>Hotspot</h2>
+    <div class="between">
+      <div><div class="big" style="font-size:18px">Bagikan lewat tunnel</div><div class="sub" id="sharesub">Mati</div></div>
+      <label class="sw" aria-label="Hotspot lewat tunnel"><input type="checkbox" id="sharesw"><span></span></label>
+    </div>
+    <div class="hint">Perangkat yang tersambung ke hotspot HP ikut lewat tunnel (TCP dan DNS). UDP dan IPv6 mereka ditolak. Menyalakan atau mematikan memulai ulang tunnel sebentar. Nyalakan hotspot Android seperti biasa.</div>
+  </div>
   <div class="card"><h2>Mode DNS</h2>
     <div class="seg"><button id="dd">Langsung</button><button id="dt">Lewat tunnel</button></div>
     <div class="hint" id="dnshint"></div>
@@ -191,7 +198,7 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
 <div class="modal" id="modal"><div class="box"><h3 id="mt"></h3><p id="mp"></p><div class="grid"><button class="s" id="mn">Batal</button><button id="my">Lanjut</button></div></div></div>
 
 <script>
-const UIV="0.3.31";
+const UIV="0.3.32";
 const MOD="/data/adb/modules/kang_suntik", DATA="/data/adb/kang-suntik", CFG=DATA+"/config.json";
 const $=id=>document.getElementById(id);
 let n=0;
@@ -235,6 +242,9 @@ async function refresh(){
     const dm=(rl.find(l=>l.startsWith("mode DNS: "))||"").replace("mode DNS: ","");
     const warn=rl.find(l=>l.startsWith("PERHATIAN"));
     dnsDirect=dm==="langsung";
+    const sh1=(rl.find(l=>l.startsWith("hotspot: "))||"").replace("hotspot: ","")==="aktif";
+    if(document.activeElement!==$("sharesw"))$("sharesw").checked=sh1;
+    $("sharesub").textContent=sh1?"Aktif · klien hotspot lewat tunnel":"Mati";
     $("hero").className="card hero "+k;$("pill").className="pill "+k;
     $("pilltxt").textContent=names[k]||k;$("stt").textContent=names[k]||k;
     $("det").textContent=on?d.join(" ").trim():"Tunnel tidak berjalan";
@@ -327,6 +337,7 @@ setInterval(()=>{if(curTab==="log"&&!document.hidden)tickClock()},1000);tickCloc
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)pollLog()});
 
 $("power").onclick=e=>act(on?"Mematikan":"Memulai",()=>sh(`sh ${MOD}/ksctl ${on?"stop":"start"}`),e.currentTarget);
+$("sharesw").onchange=e=>{const v=e.currentTarget.checked;act(v?"Menyalakan hotspot tunnel":"Mematikan hotspot tunnel",()=>sh(`sh ${MOD}/ksctl share ${v?"on":"off"}`).then(()=>v?"Hotspot lewat tunnel aktif":"Hotspot lewat tunnel mati"),null)};
 $("dd").onclick=e=>{if(!dnsDirect)act("DNS langsung",()=>sh(`sh ${MOD}/ksctl dnsmode direct`),e.currentTarget)};
 $("dt").onclick=e=>{if(dnsDirect)act("DNS lewat tunnel",()=>sh(`sh ${MOD}/ksctl dnsmode tunnel`),e.currentTarget)};
 

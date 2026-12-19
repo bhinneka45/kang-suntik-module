@@ -159,11 +159,22 @@ const (
 
 // Serve membuka semua pendengar; berhenti saat ctx dibatalkan.
 // v6 (::1) hanya dipakai untuk DNS dan boleh gagal.
-func Serve(ctx context.Context, tcpAddr string, dnsPort int, upstream string, dial Dial) error {
+//
+// share=true membuka pendengar di semua alamat IPv4 (bukan hanya 127.0.0.1) supaya klien
+// hotspot yang dibelokkan iptables (REDIRECT ke alamat antarmuka) bisa terjangkau;
+// fw.sh membatasi port itu hanya untuk antarmuka hotspot.
+func Serve(ctx context.Context, tcpAddr string, dnsPort int, upstream string, dial Dial, share bool) error {
 	var closers []io.Closer
 	closeAll := func() {
 		for _, c := range closers {
 			c.Close()
+		}
+	}
+	hosts := []string{"127.0.0.1", "::1"}
+	if share {
+		hosts = []string{"0.0.0.0", "::1"}
+		if _, p, err := net.SplitHostPort(tcpAddr); err == nil {
+			tcpAddr = net.JoinHostPort("0.0.0.0", p)
 		}
 	}
 	tl, err := net.Listen("tcp4", tcpAddr)
@@ -175,7 +186,7 @@ func Serve(ctx context.Context, tcpAddr string, dnsPort int, upstream string, di
 
 	sem := make(chan struct{}, maxDNSQueries)
 	port := strconv.Itoa(dnsPort)
-	for i, host := range []string{"127.0.0.1", "::1"} {
+	for i, host := range hosts {
 		addr := net.JoinHostPort(host, port)
 		u, err := net.ListenPacket("udp", addr)
 		if err != nil {

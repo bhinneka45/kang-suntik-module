@@ -6,7 +6,7 @@ Modul KernelSU: tunnel SSH dengan payload dan remote proxy, tanpa aplikasi.
 - [x] 1. Mesin koneksi (payload, proxy, SSH, SOCKS5 lokal, sambung ulang)
 - [x] 2. Seluruh trafik HP lewat tunnel (iptables, DNS, anti-bocor)
 - [x] 3. WebUI KernelSU dan notifikasi
-- [ ] 4. Hotspot, ping otomatis, uji baterai
+- [ ] 4. Hotspot (4a, ada), ping otomatis (ada), uji baterai (4b)
 
 ## Pakai
 1. Pasang zip dari [Releases](../../releases/latest) (update berikutnya muncul langsung di KernelSU > Modul > Perbarui), tanpa reboot.
@@ -27,7 +27,7 @@ Kontrol juga lewat WebUI: KernelSU > Modul > Kang Suntik > buka. Notifikasi munc
 - Kalau tunnel putus, internet ikut putus sampai tersambung lagi. `ksctl stop` atau reboot (setelah stop) memulihkan.
 - TCP milik sistem Android (uid 1000 dan pengecek koneksi 1073) ikut lewat tunnel supaya jaringan dinilai "ada internet". UDP dan IPv6 mereka tidak disentuh.
 - Tidak lewat tunnel: jaringan lokal, ping, UDP layanan sistem, radio/IMS.
-- Hotspot belum lewat tunnel (tahap 4).
+- Hotspot: nyalakan "Bagikan lewat tunnel" di WebUI lalu hidupkan hotspot Android; klien ikut TCP+DNS lewat tunnel, UDP dan IPv6 mereka ditolak.
 
 Pencarian alamat proxy/server memakai DNS operator yang sedang aktif lebih dulu, lalu `dns` di config, lalu cache terakhir yang berhasil. Mengisi proxy dengan alamat IP menghindari DNS sama sekali.
 

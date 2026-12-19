@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Pemakaian: fw.sh up <gid-daemon> | fw.sh down
+# Pemakaian: fw.sh up <gid-daemon> | fw.sh down   (KS_SHARE=1: klien hotspot ikut ditunnel)
 # TCP dan DNS dibelokkan ke daemon (KS_DNS_DIRECT=1: DNS dibiarkan langsung); UDP lain dan IPv6 ditolak agar tidak bocor.
 TCP_PORT=12345
 DNS_PORT=1053
@@ -12,6 +12,9 @@ UIDS="0 10000-2147483647"
 TCP_UIDS="0 1000 1073 10000-2147483647"
 PRIVATE4="0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 255.255.255.255/32"
 PRIVATE6="::1/128 fe80::/10 fc00::/7 ff00::/8"
+# Hotspot (KS_SHARE=1): klien yang masuk lewat antarmuka tethering ikut ditunnel. wlan0 sengaja
+# tidak ada: itu antarmuka Wi-Fi HP sendiri. Nama bisa diganti lewat KS_SHARE_IFS.
+SHARE_IFS=${KS_SHARE_IFS:-"wlan1 wlan2 ap0 swlan0 softap0 rndis0 rndis1 ncm0 bt-pan eth1 usb0"}
 
 ip4() { iptables -w 5 "$@"; }
 ip6() { ip6tables -w 5 "$@"; }
@@ -22,7 +25,17 @@ unhook() { # $1=perintah $2=tabel $3=chain
   $1 -t "$2" -X "$3" 2>/dev/null
 }
 
+unhook_in() { # $1=perintah $2=tabel $3=chain induk $4=chain kita
+  while $1 -t "$2" -D "$3" -j "$4" 2>/dev/null; do :; done
+  $1 -t "$2" -F "$4" 2>/dev/null
+  $1 -t "$2" -X "$4" 2>/dev/null
+}
+
 down() {
+  unhook_in ip4 nat PREROUTING KS_SHARE
+  unhook_in ip4 filter FORWARD KS_FWD
+  unhook_in ip4 filter INPUT KS_IN
+  unhook_in ip6 filter FORWARD KS_FWD
   unhook ip4 nat KS_NAT
   unhook ip4 filter KS_OUT
   unhook ip6 nat KS_NAT
@@ -90,11 +103,47 @@ up6() {
   ip6 -I OUTPUT -j KS_OUT
 }
 
+# Klien hotspot: TCP dan DNS ke daemon (REDIRECT ke alamat antarmuka), sisanya ditolak.
+share4() {
+  ip4 -t nat -N KS_SHARE || return 1
+  for i in $SHARE_IFS; do
+    if [ "$KS_DNS_DIRECT" != 1 ]; then
+      ip4 -t nat -A KS_SHARE -i "$i" -p udp --dport 53 -j REDIRECT --to-ports $DNS_PORT || return 1
+      ip4 -t nat -A KS_SHARE -i "$i" -p tcp --dport 53 -j REDIRECT --to-ports $DNS_PORT || return 1
+    fi
+    for n in $PRIVATE4; do ip4 -t nat -A KS_SHARE -i "$i" -d "$n" -j RETURN || return 1; done
+    ip4 -t nat -A KS_SHARE -i "$i" -p tcp -j REDIRECT --to-ports $TCP_PORT || return 1
+  done
+  ip4 -t nat -I PREROUTING -j KS_SHARE || return 1
+
+  ip4 -N KS_FWD || return 1
+  for i in $SHARE_IFS; do
+    ip4 -A KS_FWD -i "$i" -p udp -j REJECT || return 1
+  done
+  ip4 -I FORWARD -j KS_FWD || return 1
+
+  # Port daemon hanya boleh dijangkau dari lo dan antarmuka hotspot.
+  ip4 -N KS_IN && ip4 -A KS_IN -i lo -j RETURN || return 1
+  for i in $SHARE_IFS; do ip4 -A KS_IN -i "$i" -j RETURN || return 1; done
+  ip4 -A KS_IN -p tcp -m multiport --dports $TCP_PORT,$DNS_PORT -j DROP &&
+    ip4 -A KS_IN -p udp --dport $DNS_PORT -j DROP || return 1
+  ip4 -I INPUT -j KS_IN
+}
+
+share6() {
+  ip6 -N KS_FWD || return 1
+  for i in $SHARE_IFS; do ip6 -A KS_FWD -i "$i" -j REJECT || return 1; done
+  ip6 -I FORWARD -j KS_FWD
+}
+
 case "$1" in
   up)
     [ -n "$2" ] || { echo "gid belum diisi"; exit 1; }
     down
-    up4 "$2" && up6 "$2" || { down; exit 1; } ;;
+    up4 "$2" && up6 "$2" || { down; exit 1; }
+    if [ "$KS_SHARE" = 1 ]; then
+      share4 && share6 || { echo "aturan hotspot gagal"; down; exit 1; }
+    fi ;;
   down) down ;;
   *) echo "pemakaian: $0 up <gid>|down"; exit 1 ;;
 esac

@@ -31,6 +31,14 @@ done
 printf '{"t":1,"ok":true,"ms":42}' > "$KS_DATA/ping.last"
 $K ping show | grep -q '^last={"t":1,"ok":true,"ms":42}$' || fail "ping.last tidak ditampilkan"
 
+# --- hotspot ---
+OUT=$($K share show); echo "$OUT" | grep -q '^hotspot: mati$' || fail "bawaan hotspot harus mati: $OUT"
+$K share on >/dev/null 2>&1; [ -f "$KS_DATA/share" ] || fail "share on tidak membuat flag"
+$K share show | grep -q '^hotspot: aktif$' || fail "share show aktif"
+$K status | grep -q '^hotspot: aktif$' || fail "status memuat hotspot"
+$K share off >/dev/null 2>&1; [ ! -f "$KS_DATA/share" ] || fail "share off"
+$K share bukan >/dev/null 2>&1 && fail "argumen share asing harus ditolak"
+
 # --- logtail ---
 printf 'aaa\nbbb\n' > "$KS_DATA/ksd.log"
 OUT=$($K logtail -1); [ "$(echo "$OUT" | head -n 1)" = 8 ] && echo "$OUT" | grep -q bbb || fail "logtail awal: $OUT"

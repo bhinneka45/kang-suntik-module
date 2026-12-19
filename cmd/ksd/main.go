@@ -32,6 +32,7 @@ func main() {
 	check := flag.Bool("check", false, "periksa konfigurasi lalu keluar")
 	gid := flag.Int("gid", 0, "jalankan dengan GID ini agar dikecualikan iptables")
 	transparent := flag.Bool("transparent", false, "terima trafik belokan iptables")
+	share := flag.Bool("share", false, "terima juga trafik klien hotspot (dengarkan di semua alamat IPv4)")
 	mod := flag.String("mod", "/data/adb/modules/kang_suntik", "folder modul")
 	selftest := flag.Bool("selftest", false, "uji tiap tahap koneksi lalu keluar")
 	statsFile := flag.String("stats", "", "file statistik (bawaan: di folder data)")
@@ -143,7 +144,7 @@ func main() {
 		pinger.FileOut(filepath.Join(dir, "ping.last")),
 		func(f string, a ...any) { rotate(logPath, 512<<10); log.Printf(f, a...) }, reload)
 	if *transparent {
-		if err := redirect.Serve(ctx, "127.0.0.1:12345", 1053, cfg.RemoteDNS, t.Dial); err != nil {
+		if err := redirect.Serve(ctx, "127.0.0.1:12345", 1053, cfg.RemoteDNS, t.Dial, *share); err != nil {
 			log.Fatalf("redirect: %v", err)
 		}
 	}
