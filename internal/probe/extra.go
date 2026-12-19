@@ -29,7 +29,7 @@ func Extra(w io.Writer, o Options) bool {
 		}
 		return d.DialContext(ctx, "tcp4", net.JoinHostPort(h, p))
 	}
-	cl := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true}}
+	cl := &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true}}
 	all, n := true, 0
 	line := func(ok bool, f string, a ...any) {
 		n++

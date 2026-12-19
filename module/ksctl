@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Pemakaian: ksctl start|stop|restart|status|log|logtail|ping|diag|apptest|dnsmode|report
+# Pemakaian: ksctl start|stop|restart|status|log|logtail|ping|job|diag|apptest|dnsmode|report
 MOD=${0%/*}
 DATA=${KS_DATA:-/data/adb/kang-suntik}
 PID=$DATA/ksd.pid
@@ -56,17 +56,51 @@ pingcmd() {
   echo "last=$(cat "$DATA/ping.last" 2>/dev/null)"
 }
 
-# Isi log sejak byte ke-$1 (-1 = bagian akhir). Baris pertama: ukuran file saat ini.
-logtail() {
-  off=${1:--1}
+# Isi log sejak byte ke-$1. Baris pertama: ukuran file saat ini.
+logtail() { tailfile "$LOG" "${1:--1}"; }
+
+# Pekerjaan panjang (uji, diagnosa) dijalankan di latar belakang agar WebUI tidak
+# menunggu: ksctl job start apptest|diag, lalu ksctl job read <byte>.
+JOBOUT=$DATA/job.out
+JOBRUN=$DATA/job.running
+
+jobrunning() {
+  [ -f "$JOBRUN" ] || return 1
+  s=$(cat "$JOBRUN" 2>/dev/null); s=$((s + 0))
+  if [ $(( $(date +%s) - s )) -gt 300 ]; then rm -f "$JOBRUN"; return 1; fi
+  return 0
+}
+
+jobtest() { echo "baris a"; sleep 1; echo "baris b"; }
+
+jobcmd() {
+  case "$1" in
+    start)
+      case "$2" in apptest|diag|jobtest) ;; *) echo "pekerjaan tidak dikenal"; return 1 ;; esac
+      jobrunning && { echo "masih ada uji yang berjalan"; return 1; }
+      : > "$JOBOUT"; echo "$2" > "$DATA/job.name"; date +%s > "$JOBRUN"
+      nohup sh -c 'sh "$0" "$1" > "$2" 2>&1; rm -f "$3"' "$MOD/ksctl" "$2" "$JOBOUT" "$JOBRUN" >/dev/null 2>&1 &
+      echo started ;;
+    read)
+      st=done; jobrunning && st=running
+      [ -f "$JOBOUT" ] || st=idle
+      echo "$st"
+      tailfile "$JOBOUT" "${2:-0}" ;;
+    *) echo "pemakaian: ksctl job start apptest|diag | job read <byte>"; return 1 ;;
+  esac
+}
+
+# Cetak ukuran file lalu isinya sejak byte ke-$2 (-1 = bagian akhir).
+tailfile() {
+  f=$1; off=${2:--1}
   size=0
-  [ -f "$LOG" ] && size=$(wc -c < "$LOG")
+  [ -f "$f" ] && size=$(wc -c < "$f")
   size=$((size + 0))
   if [ "$off" -lt 0 ]; then off=$((size - 8000)); fi
   [ "$off" -lt 0 ] && off=0
   [ "$off" -gt "$size" ] && off=0
   echo "$size"
-  [ "$size" -gt "$off" ] && tail -c +$((off + 1)) "$LOG"
+  [ "$size" -gt "$off" ] && tail -c +$((off + 1)) "$f"
   return 0
 }
 
@@ -230,6 +264,8 @@ case "$1" in
     } | tee "$DATA/diag.txt" ;;
   dnsmode) dnsmode "$2" ;;
   ping) pingcmd "$2" "$3" "$4" ;;
+  jobtest) jobtest ;;
+  job) jobcmd "$2" "$3" ;;
   logtail) logtail "$2" ;;
   apptest) apptest | tee "$DATA/apptest.txt" ;;
   report) report ;;

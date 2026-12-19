@@ -39,4 +39,18 @@ printf 'z\n' > "$KS_DATA/ksd.log"
 OUT=$($K logtail 12); [ "$(echo "$OUT" | head -n 1)" = 2 ] && echo "$OUT" | grep -q z || fail "log terpotong harus dibaca dari awal: $OUT"
 rm "$KS_DATA/ksd.log"
 OUT=$($K logtail -1); [ "$OUT" = 0 ] || fail "log belum ada: $OUT"
+
+# --- pekerjaan latar belakang ---
+OUT=$($K job read 0); [ "$(echo "$OUT" | head -n 1)" = idle ] || fail "job awal harus idle: $OUT"
+$K job start bukan-job >/dev/null 2>&1 && fail "nama job asing harus ditolak"
+T0=$(date +%s)
+[ "$($K job start jobtest)" = started ] || fail "job start"
+[ $(( $(date +%s) - T0 )) -le 1 ] || fail "job start harus langsung kembali"
+OUT=$($K job read 0); [ "$(echo "$OUT" | head -n 1)" = running ] || fail "job harus running: $OUT"
+$K job start jobtest >/dev/null 2>&1 && fail "job kedua harus ditolak saat masih jalan"
+sleep 3
+OUT=$($K job read 0)
+[ "$(echo "$OUT" | head -n 1)" = done ] && echo "$OUT" | grep -q "baris a" && echo "$OUT" | grep -q "baris b" || fail "job selesai: $OUT"
+SZ=$(echo "$OUT" | sed -n 2p)
+OUT=$($K job read "$SZ"); [ "$(echo "$OUT" | tr '\n' ' ')" = "done $SZ " ] || fail "job read dari akhir: $OUT"
 echo "LULUS ping dan log langsung"

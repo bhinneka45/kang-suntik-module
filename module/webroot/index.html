@@ -353,13 +353,36 @@ $("saverun").onclick=e=>act("Menyimpan",async()=>{await save();await sh(`sh ${MO
 
 // ---- alat ----
 const out=t=>{$("log").textContent=t;$("log").scrollTop=0};
-async function run(btn,label,cmd,wait){
-  tab("tools");out(wait);
-  await act(label,async()=>{try{out(await sh(cmd));return label+" selesai"}catch(e){out(e.message);throw e}},btn);
+let jobTimer=null,jobOff=0,jobBtn=null,jobLabel="";
+async function jobPoll(){
+  jobTimer=null;
+  let r;
+  try{r=await sh(`sh ${MOD}/ksctl job read ${jobOff}`)}catch(e){jobTimer=setTimeout(jobPoll,2500);return}
+  const L=r.split("\n"),st=L[0].trim(),size=parseInt(L[1])||0;
+  const body=L.slice(2).join("\n");
+  const el=$("log");
+  if(body){const end=el.scrollHeight-el.scrollTop-el.clientHeight<40;el.textContent+=body;if(end)el.scrollTop=el.scrollHeight}
+  jobOff=size;
+  if(st==="running"){jobTimer=setTimeout(jobPoll,1200);return}
+  if(jobBtn){jobBtn.classList.remove("busy");jobBtn=null}
+  toast(jobLabel+" selesai");
 }
-$("at").onclick=e=>run(e.currentTarget,"Uji jalur aplikasi",`sh ${MOD}/ksctl apptest`,"Menguji jalur aplikasi (sampai 1–2 menit)…");
+async function jobStart(btn,label,name,wait){
+  tab("tools");
+  if(jobTimer)return toast("Masih ada uji yang berjalan",true);
+  $("log").textContent=wait+"\n\n";
+  try{
+    const r=(await sh(`sh ${MOD}/ksctl job start ${name}`)).trim();
+    if(r!=="started"){toast(r,true);return}
+  }catch(e){toast(e.message,true);return}
+  jobOff=0;jobBtn=btn;jobLabel=label;$("log").textContent="";btn.classList.add("busy");
+  jobTimer=setTimeout(jobPoll,600);
+}
+// Kalau halaman dibuka ulang saat uji masih jalan, lanjutkan memantau.
+(async()=>{try{const r=await sh(`sh ${MOD}/ksctl job read 0`);if(r.split("\n")[0].trim()==="running"){tab("tools");$("log").textContent="";jobOff=0;jobLabel="Uji";jobPoll()}}catch(_){}})();
+$("at").onclick=e=>jobStart(e.currentTarget,"Uji jalur aplikasi","apptest","Menguji jalur aplikasi (sampai 1–2 menit)…");
 $("dg").onclick=async e=>{const b=e.currentTarget;if(!await ask("Diagnosa koneksi","Tunnel dimatikan sementara selama diagnosa (sekitar 1 menit). Nyalakan lagi lewat tombol di Beranda.","Mulai diagnosa"))return;
-  run(b,"Diagnosa",`sh ${MOD}/ksctl diag`,"Menjalankan diagnosa…")};
+  jobStart(b,"Diagnosa","diag","Menjalankan diagnosa…")};
 $("rl").onclick=async e=>{await act("Muat log",async()=>{out(await sh(`sh ${MOD}/ksctl log all`));return "Log dimuat"},e.currentTarget)};
 $("clr").onclick=()=>out("");
 async function copyText(s){
