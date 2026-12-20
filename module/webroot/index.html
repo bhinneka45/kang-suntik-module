@@ -106,6 +106,8 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
 
 <section id="t-home" class="on">
   <div class="banner" id="vpnwarn"><span>⚠️</span><span id="vpnwarntxt"></span></div>
+  <div class="banner" id="stuck"><span>⛔</span><div style="flex:1"><div>Internet tertahan: tunnel tidak berjalan, tetapi aturan jaringan masih aktif. Pengawas akan mencoba menjalankannya lagi; atau pilih sendiri:</div>
+    <div class="grid" style="margin-top:10px"><button class="s" id="stuckon">Nyalakan lagi</button><button class="s" id="stuckoff">Lepas blokir</button></div></div></div>
   <div class="card hero" id="hero">
     <button class="power" id="power" aria-label="Mulai atau matikan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></button>
     <div class="stt" id="stt">Memuat…</div>
@@ -205,7 +207,7 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
 <div class="modal" id="modal"><div class="box"><h3 id="mt"></h3><p id="mp"></p><div class="grid"><button class="s" id="mn">Batal</button><button id="my">Lanjut</button></div></div></div>
 
 <script>
-const UIV="0.3.42";
+const UIV="0.3.43";
 const MOD="/data/adb/modules/kang_suntik", DATA="/data/adb/kang-suntik", CFG=DATA+"/config.json";
 const $=id=>document.getElementById(id);
 let n=0;
@@ -257,6 +259,7 @@ async function refresh(){
     $("det").textContent=on?d.join(" ").trim():"Tunnel tidak berjalan";
     $("c-fw").textContent=fw;$("c-dns").textContent=dm?(dnsDirect?"langsung":"lewat tunnel"):"?";
     $("powerhint").textContent=on?"Ketuk tombol untuk mematikan.":"Ketuk tombol untuk menyalakan.";
+    $("stuck").classList.toggle("on",!on&&fw==="aktif");
     $("vpnwarn").classList.toggle("on",!!warn);if(warn)$("vpnwarntxt").textContent=warn.replace("PERHATIAN: ","");
     $("dd").classList.toggle("on",dnsDirect);$("dt").classList.toggle("on",dm!==""&&!dnsDirect);
     $("dnshint").textContent=dnsDirect
@@ -354,6 +357,8 @@ setInterval(()=>{if(curTab==="log"&&!document.hidden)tickClock()},1000);tickCloc
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)pollLog()});
 
 $("power").onclick=e=>act(on?"Mematikan":"Memulai",()=>sh(`sh ${MOD}/ksctl ${on?"stop":"start"}`),e.currentTarget);
+$("stuckon").onclick=e=>act("Memulai",()=>sh(`sh ${MOD}/ksctl restart`),e.currentTarget);
+$("stuckoff").onclick=e=>act("Melepas blokir",()=>sh(`sh ${MOD}/ksctl stop`).then(()=>"Blokir dilepas, internet normal"),e.currentTarget);
 $("sharesw").onchange=e=>{const v=e.currentTarget.checked;act(v?"Menyalakan hotspot tunnel":"Mematikan hotspot tunnel",()=>sh(`sh ${MOD}/ksctl share ${v?"on":"off"}`).then(()=>v?"Hotspot lewat tunnel aktif":"Hotspot lewat tunnel mati"),null)};
 $("dd").onclick=e=>{if(!dnsDirect)act("DNS langsung",()=>sh(`sh ${MOD}/ksctl dnsmode direct`),e.currentTarget)};
 $("dt").onclick=e=>{if(dnsDirect)act("DNS lewat tunnel",()=>sh(`sh ${MOD}/ksctl dnsmode tunnel`),e.currentTarget)};

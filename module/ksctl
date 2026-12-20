@@ -253,16 +253,12 @@ start() {
     fwenv
     sh "$MOD/fw.sh" guard >> "$LOG" 2>&1 || { echo "pelindung port hotspot gagal, cek: ksctl log"; return 1; }
   fi
-  # Sesi sendiri (setsid) supaya tidak ikut mati saat WebUI/KernelSU ditutup; pembungkus
-  # mencatat kode keluar agar kematian diam-diam (SIGKILL=137, SIGHUP=129) terlihat di log.
+  # Sesi sendiri (setsid) supaya tidak ikut mati saat WebUI/KernelSU ditutup. Pengawas menjalankan
+  # daemon dan menjalankannya lagi bila mati diam-diam (SIGKILL=137), serta mencatat kode keluarnya.
   SS=""; command -v setsid >/dev/null 2>&1 && SS=setsid
-  # shellcheck disable=SC2086
-  $SS nohup sh -c '"$1" -mod "$2" -gid "$3" -transparent $6 >> "$5" 2>&1 </dev/null &
-    p=$!; echo $p > "$4"; wait $p; c=$?
-    echo "$(date "+%Y/%m/%d %H:%M:%S") ksd berhenti (kode $c; 137=dibunuh sistem, 129=HUP, 143=dihentikan)" >> "$5"' \
-    sh "$MOD/ksd" "$MOD" $GID "$PID" "$LOG" "$([ "$(shareflag)" = 1 ] && echo -share)" >/dev/null 2>&1 </dev/null &
+  $SS nohup sh "$MOD/supervise.sh" "$MOD/ksd" "$MOD" $GID "$PID" "$LOG" "$DATA" "$([ "$(shareflag)" = 1 ] && echo -share)" >/dev/null 2>&1 </dev/null &
   sleep 1
-  running || { echo "gagal jalan, cek: ksctl log"; return 1; }
+  running || { echo "gagal jalan, cek: ksctl log"; stop; return 1; }
   escape_cgroup "$(cat "$PID")"
   if ! fwup >> "$LOG" 2>&1; then
     echo "aturan jaringan gagal, cek: ksctl log"; stop; return 1
@@ -413,14 +409,17 @@ netinfo() {
 
 stop() {
   sh "$MOD/fw.sh" down
-  running && kill "$(cat "$PID")"
-  rm -f "$PID"
+  # Pengawas lebih dulu, supaya daemon tidak dijalankan lagi; pengawas ikut menghentikan daemon.
+  [ -f "$DATA/supervisor.pid" ] && kill "$(cat "$DATA/supervisor.pid")" 2>/dev/null
+  running && kill "$(cat "$PID")" 2>/dev/null
+  rm -f "$PID" "$DATA/supervisor.pid"
 }
 
 case "$1" in
   start) start ;;
   stop) stop; sh "$MOD/notify.sh" stopped; rm -f "$DATA/enabled" ;;
   restart) stop; sleep 1; start ;;
+  cgroupfix) escape_cgroup "$2" ;;
   diag)
     stop
     {

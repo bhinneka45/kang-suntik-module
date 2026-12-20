@@ -24,6 +24,7 @@ Kontrol juga lewat WebUI: KernelSU > Modul > Kang Suntik > buka. Notifikasi munc
 
 ## Perilaku jaringan
 - TCP aplikasi dan DNS lewat tunnel. UDP lain (termasuk QUIC, telepon/game berbasis UDP) dan IPv6 ditolak.
+- Kalau daemon mati sendiri (mis. dibunuh sistem), pengawas menjalankannya lagi otomatis; bila terus mati lima kali berturut-turut, pengawas menyerah dan melepas aturan jaringan agar internet pulih. WebUI memberi peringatan dan tombol bila daemon mati tetapi aturan masih aktif.
 - Kalau tunnel putus, internet ikut putus sampai tersambung lagi. `ksctl stop` atau reboot (setelah stop) memulihkan.
 - TCP milik sistem Android (uid 1000 dan pengecek koneksi 1073) ikut lewat tunnel supaya jaringan dinilai "ada internet". UDP dan IPv6 mereka tidak disentuh.
 - Tidak lewat tunnel: jaringan lokal, ping, UDP layanan sistem, radio/IMS.

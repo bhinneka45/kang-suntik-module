@@ -22,6 +22,8 @@ jobs:
         run: sh test/report.sh
       - name: Uji ping dan log langsung
         run: sh test/live.sh
+      - name: Uji pengawas daemon
+        run: sh test/supervisor.sh
       - name: Uji aturan hotspot
         run: sudo sh test/share.sh
       - name: Uji pembaca DNS operator
