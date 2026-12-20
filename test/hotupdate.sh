@@ -3,7 +3,8 @@
 set -e
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export KS_DATA=$T/data KS_LIVE=$T/live
-mkdir -p "$KS_LIVE/webroot" "$T/new/webroot"
+mkdir -p "$KS_LIVE/webroot" "$T/new/webroot" "$KS_DATA"
+echo "riwayat lama" > "$KS_DATA/ksd.log"; echo "cadangan lama" > "$KS_DATA/ksd.log.1"
 M=module
 cp -r $M/. "$T/new/"
 # modul lama: ksctl tiruan yang mengaku jalan dan mencatat panggilan
@@ -19,5 +20,7 @@ grep -q baru "$KS_LIVE/ksd" || { echo "GAGAL ksd tidak diganti"; exit 1; }
 grep -q "Kang Suntik" "$KS_LIVE/webroot/index.html" || { echo "GAGAL webroot"; exit 1; }
 [ "$(cat "$T/calls")" = "lama stop
 baru start" ] || { echo "GAGAL urutan: $(cat "$T/calls")"; exit 1; }
+[ "$(cat "$KS_DATA/ksd.log.1")" = "riwayat lama" ] || { echo "GAGAL log lama tidak diarsipkan"; exit 1; }
+[ ! -s "$KS_DATA/ksd.log" ] || { echo "GAGAL log baru harus kosong"; exit 1; }
 ls "$KS_LIVE" | grep -q '\.new' && { echo "GAGAL sisa .new"; exit 1; }
 echo "LULUS update tanpa reboot"

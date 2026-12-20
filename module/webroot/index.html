@@ -88,6 +88,7 @@ section{display:none}section.on{display:block}
 .spark line{stroke:var(--bad);stroke-width:2;stroke-linecap:round}
 details{margin-top:12px}summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--acc);min-height:32px;display:flex;align-items:center}
 select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln);border-radius:12px;padding:0 12px;min-height:48px;font:inherit}
+.day{color:var(--mut);font-size:11px;text-align:center;margin:8px 0 4px;padding-top:6px;border-top:1px solid var(--sf2)}
 #live.f-p>div:not([data-p]),#live.f-e>div:not([data-e]){display:none}
 .live{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut);justify-content:space-between;margin-bottom:10px}
 .live b{color:var(--fg)}
@@ -149,7 +150,7 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
   <div class="seg" id="lfilter" style="grid-template-columns:repeat(3,1fr);margin-bottom:10px"><button data-f="" class="on">Semua</button><button data-f="p">Ping</button><button data-f="e">Masalah</button></div>
   <div class="grid" style="grid-template-columns:repeat(3,1fr)"><button class="s" id="lpause">Jeda</button><button class="s" id="lcopy">Salin</button><button class="s" id="lall">Muat semua</button></div>
   <pre id="live" style="margin-top:10px"></pre>
-  <div class="hint">Log diperbarui sendiri tiap ±1,5 detik selama tab ini terbuka. Jam di tiap baris memakai zona waktu HP.</div>
+  <div class="hint">Log diperbarui sendiri tiap 1 detik selama tab ini terbuka. Jam di tiap baris memakai zona waktu HP.</div>
 </section>
 
 <section id="t-set">
@@ -201,7 +202,7 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
 <div class="modal" id="modal"><div class="box"><h3 id="mt"></h3><p id="mp"></p><div class="grid"><button class="s" id="mn">Batal</button><button id="my">Lanjut</button></div></div></div>
 
 <script>
-const UIV="0.3.38";
+const UIV="0.3.39";
 const MOD="/data/adb/modules/kang_suntik", DATA="/data/adb/kang-suntik", CFG=DATA+"/config.json";
 const $=id=>document.getElementById(id);
 let n=0;
@@ -302,11 +303,13 @@ $("pingapply").onclick=e=>act("Menerapkan",async()=>{
 let logOff=-1,logBusy=false,paused=false,carry="",lt=null,logCap=600,logFilt="";
 const liveEl=$("live");
 const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+let curDay="";
 function lineHtml(l){
   const m=l.match(/^(\d{4}\/\d\d\/\d\d )?(\d\d:\d\d:\d\d) (.*)$/);
-  const body=m?m[3]:l;let c="";
+  const body=m?m[3]:l;let c="",sep="";
+  if(m&&m[1]&&m[1]!==curDay){curDay=m[1];const d=m[1].trim().split("/");sep=`<div class="day">${d[2]}/${d[1]}/${d[0]}</div>`}
   if(/gagal|terputus|salah|error|reset|tidak/i.test(body))c="e";else if(/tersambung \(|berhasil|ok\b/i.test(body))c="g";else if(/^ping /.test(body))c="p";
-  return `<div${/^ping /.test(body)?' data-p="1"':""}${c==="e"?' data-e="1"':""}>${m?`<span class="t">${m[2]}</span> `:""}<span class="${c}">${esc(body)}</span></div>`;
+  return sep+`<div${/^ping /.test(body)?' data-p="1"':""}${c==="e"?' data-e="1"':""}>${m?`<span class="t">${m[2]}</span> `:""}<span class="${c}">${esc(body)}</span></div>`;
 }
 function addLines(txt){
   if(!txt)return;
@@ -325,7 +328,7 @@ async function pollLog(){
     try{
       const r=await sh(`sh ${MOD}/ksctl logtail ${logOff}`);
       const i=r.indexOf("\n"),size=parseInt(i>=0?r.slice(0,i):r);
-      if(!isNaN(size)){if(logOff>size){liveEl.innerHTML="";carry=""}
+      if(!isNaN(size)){if(logOff>size){liveEl.innerHTML="";carry="";curDay=""}
         const first=logOff<0;logOff=size;addLines(i>=0?r.slice(i+1):"");if(first)liveEl.scrollTop=liveEl.scrollHeight}
     }catch(e){}
     logBusy=false;
@@ -339,7 +342,7 @@ $("lall").onclick=e=>act("Memuat",async()=>{
   const r=await sh(`sh ${MOD}/ksctl logtail 0`);
   const i=r.indexOf("\n"),size=parseInt(i>=0?r.slice(0,i):r);
   if(isNaN(size))throw new Error("Log tidak terbaca");
-  liveEl.innerHTML="";carry="";logCap=8000;logOff=size;addLines(i>=0?r.slice(i+1):"");liveEl.scrollTop=liveEl.scrollHeight;
+  liveEl.innerHTML="";carry="";curDay="";logCap=8000;logOff=size;addLines(i>=0?r.slice(i+1):"");liveEl.scrollTop=liveEl.scrollHeight;
   return "Seluruh log dimuat"},e.currentTarget);
 $("lcopy").onclick=async()=>{const t=[...liveEl.children].filter(d=>!logFilt||(logFilt==="p"?d.dataset.p:d.dataset.e)).map(d=>d.textContent).join("\n");toast(!t?"Log masih kosong":(await copyText(t))?"Log tersalin ("+t.length+" karakter)":FAIL,!t)};
 function tickClock(){const d=new Date();$("clock").textContent=d.toLocaleTimeString("en-GB",{hour12:false});

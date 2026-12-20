@@ -14,6 +14,10 @@ if [ -f "$LIVE/ksctl" ]; then
   RUN=0
   sh "$LIVE/ksctl" status 2>/dev/null | head -n 1 | grep -q jalan && RUN=1
   [ "$RUN" = 1 ] && { ui_print "- Menghentikan versi lama"; sh "$LIVE/ksctl" stop >/dev/null 2>&1; }
+  # Log versi lama disimpan sebagai ksd.log.1 (menimpa cadangan sebelumnya) dan log baru dimulai kosong.
+  if [ -s "$DATA/ksd.log" ]; then
+    cp "$DATA/ksd.log" "$DATA/ksd.log.1" 2>/dev/null && : > "$DATA/ksd.log"
+  fi
   ui_print "- Menyalin file ke modul aktif"
   OK=1
   for f in ksd ksctl fw.sh notify.sh dns.sh service.sh uninstall.sh module.prop; do
