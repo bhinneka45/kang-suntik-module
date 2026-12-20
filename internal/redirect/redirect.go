@@ -157,6 +157,21 @@ const (
 	maxDNSQueries = 64
 )
 
+// listenUDPReuse membuka soket UDP dengan SO_REUSEADDR agar soket 127.0.0.1 dan 0.0.0.0 boleh
+// memakai port yang sama.
+func listenUDPReuse(addr string) (net.PacketConn, error) {
+	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
+		var serr error
+		if err := c.Control(func(fd uintptr) {
+			serr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 1)
+		}); err != nil {
+			return err
+		}
+		return serr
+	}}
+	return lc.ListenPacket(context.Background(), "udp4", addr)
+}
+
 // Serve membuka semua pendengar; berhenti saat ctx dibatalkan.
 // v6 (::1) hanya dipakai untuk DNS dan boleh gagal.
 //
@@ -188,7 +203,25 @@ func Serve(ctx context.Context, tcpAddr string, dnsPort int, upstream string, di
 	port := strconv.Itoa(dnsPort)
 	for i, host := range hosts {
 		addr := net.JoinHostPort(host, port)
-		u, err := net.ListenPacket("udp", addr)
+		if share && i == 0 {
+			// Balasan UDP dari soket "semua alamat" memakai alamat HP sebagai sumber, bukan 127.0.0.1
+			// yang dicatat conntrack untuk DNS HP sendiri, sehingga balasannya dibuang. Soket khusus
+			// 127.0.0.1 (SO_REUSEADDR berdampingan dengan soket semua alamat) menjawab dari 127.0.0.1.
+			lo, err := listenUDPReuse(net.JoinHostPort("127.0.0.1", port))
+			if err != nil {
+				closeAll()
+				return err
+			}
+			closers = append(closers, lo)
+			go serveUDP(lo, upstream, dial, sem)
+		}
+		var u net.PacketConn
+		var err error
+		if share && i == 0 {
+			u, err = listenUDPReuse(addr)
+		} else {
+			u, err = net.ListenPacket("udp", addr)
+		}
 		if err != nil {
 			if i > 0 {
 				continue
