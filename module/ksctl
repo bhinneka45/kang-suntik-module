@@ -310,7 +310,13 @@ report() {
   echo "-- IPv6 nat"; ip6tables -t nat -L KS_NAT -n -v -x 2>&1 | head -n 15
   echo "-- IPv6 filter"; ip6tables -L KS_OUT -n -v -x 2>&1 | head -n 20
   if [ "$(shareflag)" = 1 ]; then
-    echo "-- hotspot (nat PREROUTING / FORWARD)"
+    echo "-- hotspot (pelindung port / nat PREROUTING / FORWARD)"
+    if iptables -L KS_IN -n >/dev/null 2>&1; then
+      echo "pelindung port daemon (KS_IN): ADA"
+      iptables -L KS_IN -n -v -x 2>&1 | head -n 20
+    else
+      echo "pelindung port daemon (KS_IN): TIDAK ADA"
+    fi
     iptables -t nat -L KS_SHARE -n -v -x 2>&1 | head -n 40
     iptables -L KS_FWD -n -v -x 2>&1 | head -n 20
     echo "antarmuka: $(ip -o link show 2>/dev/null | sed -n 's/^[0-9]*: \([^:@ ]*\).*/\1/p' | tr '\n' ' ')"
