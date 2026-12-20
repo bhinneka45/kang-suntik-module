@@ -128,6 +128,12 @@ func Once(ctx context.Context, target string, dial func(string) (net.Conn, error
 	return d, resp.StatusCode, nil
 }
 
+// LogPenuh: dari interval ini ke atas, setiap hasil ping dicatat di log. Di bawahnya log
+// dibatasi (kegagalan, saat pulih, dan tiap 30 hasil) supaya tidak membanjir.
+const LogPenuh = 5 * time.Second
+
+func catatSemua(iv time.Duration) bool { return iv >= LogPenuh }
+
 // Run berjalan sampai ctx selesai. Saat Settings.On false ia hanya menunggu
 // sinyal reload, tanpa timer. out dipanggil tiap hasil; logf untuk log.
 func Run(ctx context.Context, load func() Settings, dial func(string) (net.Conn, error),
@@ -135,10 +141,15 @@ func Run(ctx context.Context, load func() Settings, dial func(string) (net.Conn,
 	s := load()
 	var res Result
 	prevOK := true
+	var noted time.Duration
 	for {
 		var wait <-chan time.Time
 		var tm *time.Timer
 		if s.On {
+			if !catatSemua(s.Interval) && noted != s.Interval {
+				logf("ping rapat (%s): hanya sebagian hasil dicatat di log; kartu ping di Beranda tetap menampilkan semuanya", s.Interval)
+			}
+			noted = s.Interval
 			if res.Target != s.Target {
 				res = Result{Target: s.Target}
 			}
@@ -153,8 +164,8 @@ func Run(ctx context.Context, load func() Settings, dial func(string) (net.Conn,
 			} else {
 				res.OK, res.MS = true, d.Milliseconds()
 				res.OKN++
-				// Interval rapat (<10 dtk) membanjiri log: catat saat pulih dan tiap 30 hasil saja.
-				if s.Interval >= 10*time.Second || !prevOK || res.Total%30 == 1 {
+				// Interval rapat (di bawah LogPenuh) membanjiri log: catat saat pulih dan tiap 30 hasil saja.
+				if catatSemua(s.Interval) || !prevOK || res.Total%30 == 1 {
 					logf("ping %s: %d ms (HTTP %d)%s", s.Target, res.MS, code, map[bool]string{true: "", false: " (pulih)"}[prevOK])
 				}
 				prevOK = true

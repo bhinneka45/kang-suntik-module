@@ -2,6 +2,7 @@ package pinger
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -89,5 +90,36 @@ func TestGagal(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if r.OK || r.Err == "" || r.MS != -1 {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestCatatSemuaMulaiLimaDetik(t *testing.T) {
+	for iv, want := range map[time.Duration]bool{time.Second: false, 4900 * time.Millisecond: false, 5 * time.Second: true, 15 * time.Second: true} {
+		if catatSemua(iv) != want {
+			t.Errorf("interval %v: catatSemua=%v, seharusnya %v", iv, !want, want)
+		}
+	}
+}
+
+func TestPingRapatMencatatSatuBarisCatatan(t *testing.T) {
+	_, dial := srv(t)
+	var mu sync.Mutex
+	var lines []string
+	reload := make(chan struct{}, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go Run(ctx, func() Settings { return Settings{On: true, Target: "http://x.test/", Interval: 20 * time.Millisecond} }, dial,
+		func(Result) {}, func(f string, a ...any) { mu.Lock(); lines = append(lines, fmt.Sprintf(f, a...)); mu.Unlock() }, reload)
+	time.Sleep(200 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	n := 0
+	for _, l := range lines {
+		if strings.Contains(l, "ping rapat") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("catatan ping rapat harus tepat 1 baris, dapat %d: %q", n, lines)
 	}
 }

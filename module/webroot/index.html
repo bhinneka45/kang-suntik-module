@@ -88,6 +88,7 @@ section{display:none}section.on{display:block}
 .spark line{stroke:var(--bad);stroke-width:2;stroke-linecap:round}
 details{margin-top:12px}summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--acc);min-height:32px;display:flex;align-items:center}
 select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln);border-radius:12px;padding:0 12px;min-height:48px;font:inherit}
+#live.f-p>div:not([data-p]),#live.f-e>div:not([data-e]){display:none}
 .live{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut);justify-content:space-between;margin-bottom:10px}
 .live b{color:var(--fg)}
 .dotl{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;animation:pulse 1.2s infinite}
@@ -145,7 +146,8 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
 
 <section id="t-log">
   <div class="live" id="livebar"><span><span class="dotl"></span><b id="livest">Langsung</b> · jam HP <b id="clock">--:--:--</b> <span id="tzn"></span></span></div>
-  <div class="grid"><button class="s" id="lpause">Jeda</button><button class="s" id="lcopy">Salin</button></div>
+  <div class="seg" id="lfilter" style="grid-template-columns:repeat(3,1fr);margin-bottom:10px"><button data-f="" class="on">Semua</button><button data-f="p">Ping</button><button data-f="e">Masalah</button></div>
+  <div class="grid" style="grid-template-columns:repeat(3,1fr)"><button class="s" id="lpause">Jeda</button><button class="s" id="lcopy">Salin</button><button class="s" id="lall">Muat semua</button></div>
   <pre id="live" style="margin-top:10px"></pre>
   <div class="hint">Log diperbarui sendiri tiap ±1,5 detik selama tab ini terbuka. Jam di tiap baris memakai zona waktu HP.</div>
 </section>
@@ -180,7 +182,6 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
       <button class="tool" id="dg">Diagnosa koneksi<small>Tunnel mati sementara</small></button>
       <button class="tool" id="bs">Mulai uji baterai<small>Foto awal, tanpa proses tambahan</small></button>
       <button class="tool" id="bv">Lihat hasil baterai<small>Banding dengan foto awal</small></button>
-      <button class="tool full" id="rl">Muat log<small>Seluruh catatan daemon</small></button>
     </div>
   </div>
   <div class="card"><h2>Hasil</h2>
@@ -200,7 +201,7 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
 <div class="modal" id="modal"><div class="box"><h3 id="mt"></h3><p id="mp"></p><div class="grid"><button class="s" id="mn">Batal</button><button id="my">Lanjut</button></div></div></div>
 
 <script>
-const UIV="0.3.37";
+const UIV="0.3.38";
 const MOD="/data/adb/modules/kang_suntik", DATA="/data/adb/kang-suntik", CFG=DATA+"/config.json";
 const $=id=>document.getElementById(id);
 let n=0;
@@ -298,14 +299,14 @@ $("pingapply").onclick=e=>act("Menerapkan",async()=>{
   delete $("pingpre").dataset.touched;return "Tujuan ping diterapkan"},e.currentTarget);
 
 // ---- log langsung ----
-let logOff=-1,logBusy=false,paused=false,carry="",lt=null;
+let logOff=-1,logBusy=false,paused=false,carry="",lt=null,logCap=600,logFilt="";
 const liveEl=$("live");
 const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
 function lineHtml(l){
   const m=l.match(/^(\d{4}\/\d\d\/\d\d )?(\d\d:\d\d:\d\d) (.*)$/);
   const body=m?m[3]:l;let c="";
   if(/gagal|terputus|salah|error|reset|tidak/i.test(body))c="e";else if(/tersambung \(|berhasil|ok\b/i.test(body))c="g";else if(/^ping /.test(body))c="p";
-  return `<div>${m?`<span class="t">${m[2]}</span> `:""}<span class="${c}">${esc(body)}</span></div>`;
+  return `<div${/^ping /.test(body)?' data-p="1"':""}${c==="e"?' data-e="1"':""}>${m?`<span class="t">${m[2]}</span> `:""}<span class="${c}">${esc(body)}</span></div>`;
 }
 function addLines(txt){
   if(!txt)return;
@@ -313,7 +314,7 @@ function addLines(txt){
   const parts=(carry+txt).split("\n");carry=parts.pop();
   if(!parts.length)return;
   liveEl.insertAdjacentHTML("beforeend",parts.filter(Boolean).map(lineHtml).join(""));
-  while(liveEl.childElementCount>600)liveEl.removeChild(liveEl.firstChild);
+  while(liveEl.childElementCount>logCap)liveEl.removeChild(liveEl.firstChild);
   if(near)liveEl.scrollTop=liveEl.scrollHeight;
 }
 async function pollLog(){
@@ -332,7 +333,15 @@ async function pollLog(){
   lt=setTimeout(pollLog,1000);
 }
 $("lpause").onclick=()=>{paused=!paused;$("lpause").textContent=paused?"Lanjutkan":"Jeda";$("livest").textContent=paused?"Dijeda":"Langsung";$("livebar").classList.toggle("paused",paused);if(!paused){liveEl.scrollTop=liveEl.scrollHeight;pollLog()}};
-$("lcopy").onclick=async()=>{const t=[...liveEl.children].map(d=>d.textContent).join("\n");toast(!t?"Log masih kosong":(await copyText(t))?"Log tersalin ("+t.length+" karakter)":FAIL,!t)};
+function applyFilt(){liveEl.className=logFilt?"f-"+logFilt:"";document.querySelectorAll("#lfilter button").forEach(b=>b.classList.toggle("on",b.dataset.f===logFilt));liveEl.scrollTop=liveEl.scrollHeight}
+document.querySelectorAll("#lfilter button").forEach(b=>b.onclick=()=>{logFilt=b.dataset.f;applyFilt()});
+$("lall").onclick=e=>act("Memuat",async()=>{
+  const r=await sh(`sh ${MOD}/ksctl logtail 0`);
+  const i=r.indexOf("\n"),size=parseInt(i>=0?r.slice(0,i):r);
+  if(isNaN(size))throw new Error("Log tidak terbaca");
+  liveEl.innerHTML="";carry="";logCap=8000;logOff=size;addLines(i>=0?r.slice(i+1):"");liveEl.scrollTop=liveEl.scrollHeight;
+  return "Seluruh log dimuat"},e.currentTarget);
+$("lcopy").onclick=async()=>{const t=[...liveEl.children].filter(d=>!logFilt||(logFilt==="p"?d.dataset.p:d.dataset.e)).map(d=>d.textContent).join("\n");toast(!t?"Log masih kosong":(await copyText(t))?"Log tersalin ("+t.length+" karakter)":FAIL,!t)};
 function tickClock(){const d=new Date();$("clock").textContent=d.toLocaleTimeString("en-GB",{hour12:false});
   const o=-d.getTimezoneOffset();$("tzn").textContent="(UTC"+(o>=0?"+":"-")+String(Math.floor(Math.abs(o)/60)).padStart(2,"0")+":"+String(Math.abs(o)%60).padStart(2,"0")+")"}
 setInterval(()=>{if(curTab==="log"&&!document.hidden)tickClock()},1000);tickClock();
@@ -401,7 +410,6 @@ $("dg").onclick=async e=>{const b=e.currentTarget;if(!await ask("Diagnosa koneks
   jobStart(b,"Diagnosa","diag","Menjalankan diagnosa…")};
 $("bs").onclick=e=>{tab("tools");act("Uji baterai",async()=>{out(await sh(`sh ${MOD}/ksctl battery start`));return "Uji baterai dimulai"},e.currentTarget)};
 $("bv").onclick=e=>{tab("tools");act("Hasil baterai",async()=>{out(await sh(`sh ${MOD}/ksctl battery show`));return "Hasil baterai"},e.currentTarget)};
-$("rl").onclick=async e=>{await act("Muat log",async()=>{out(await sh(`sh ${MOD}/ksctl log all`));return "Log dimuat"},e.currentTarget)};
 $("clr").onclick=()=>out("");
 async function copyText(s){
   try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(s);return true}}catch(_){}
@@ -411,7 +419,7 @@ async function copyText(s){
   ta.remove();return ok;
 }
 const FAIL="Gagal menyalin otomatis. Teks ada di kotak Hasil; tekan lama untuk memilih lalu salin.";
-$("cp").onclick=async()=>{const t=$("log").textContent;toast(!t?"Belum ada teks. Muat log atau jalankan uji dulu.":(await copyText(t))?"Tersalin ("+t.length+" karakter)":FAIL,!t)};
+$("cp").onclick=async()=>{const t=$("log").textContent;toast(!t?"Belum ada teks. Jalankan uji dulu.":(await copyText(t))?"Tersalin ("+t.length+" karakter)":FAIL,!t)};
 $("cr").onclick=e=>act("Menyusun laporan",async()=>{
   const r=await sh(`sh ${MOD}/ksctl report`);out(r);
   if(await copyText(r))return "Laporan tersalin ("+r.length+" karakter). Tempel di chat.";
