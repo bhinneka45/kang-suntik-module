@@ -91,3 +91,34 @@ func TestRemoteDNSPortWeb(t *testing.T) {
 		}
 	}
 }
+
+func TestListenHanyaLoopback(t *testing.T) {
+	cases := []struct {
+		in, want string
+		warn     bool
+	}{
+		{"", "127.0.0.1:1080", false},
+		{"127.0.0.1:1080", "127.0.0.1:1080", false},
+		{"localhost:2000", "localhost:2000", false},
+		{"[::1]:1080", "[::1]:1080", false},
+		{"127.0.0.2:1081", "127.0.0.2:1081", false},
+		{"0.0.0.0:1080", "127.0.0.1:1080", true},
+		{"192.168.43.1:9050", "127.0.0.1:9050", true},
+		{":1080", "127.0.0.1:1080", true},
+		{"[::]:1080", "127.0.0.1:1080", true},
+		{"sembarang", "127.0.0.1:1080", true},
+		{"0.0.0.0:abc", "127.0.0.1:1080", true},
+	}
+	for _, k := range cases {
+		c := &Config{Listen: k.in, Server: "h:22@u:p"}
+		if err := c.parse(); err != nil {
+			t.Fatalf("%q: %v", k.in, err)
+		}
+		if c.Listen != k.want {
+			t.Errorf("listen %q menjadi %q, seharusnya %q", k.in, c.Listen, k.want)
+		}
+		if got := strings.Contains(c.Notice, "loopback"); got != k.warn {
+			t.Errorf("listen %q: peringatan=%v, seharusnya %v (%q)", k.in, got, k.warn, c.Notice)
+		}
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"os"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -126,11 +127,29 @@ func withPort(a string) string {
 	return a
 }
 
+// checkListen menolak alamat SOCKS5 selain loopback: SOCKS5 tidak memakai kata sandi, jadi
+// alamat lain membuat tunnel bisa dipakai siapa saja di jaringan yang sama.
+func (c *Config) checkListen() {
+	host, port, err := net.SplitHostPort(c.Listen)
+	if err == nil {
+		if ip := net.ParseIP(host); host == "localhost" || (ip != nil && ip.IsLoopback()) {
+			return
+		}
+	}
+	if _, perr := strconv.ParseUint(port, 10, 16); err != nil || perr != nil {
+		port = "1080"
+	}
+	fallback := net.JoinHostPort("127.0.0.1", port)
+	c.note(fmt.Sprintf("listen %q bukan alamat loopback (SOCKS5 tanpa sandi akan terbuka untuk jaringan); dipakai %s", c.Listen, fallback))
+	c.Listen = fallback
+}
+
 func (c *Config) parse() error {
 	// Password boleh mengandung '@' atau ':', jadi potong di pemisah pertama.
 	if c.Listen == "" {
 		c.Listen = "127.0.0.1:1080"
 	}
+	c.checkListen()
 	if c.DNS == "" {
 		c.DNS = "8.8.8.8:53"
 	}
