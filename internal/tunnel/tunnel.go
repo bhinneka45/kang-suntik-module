@@ -143,10 +143,13 @@ func (t *Tunnel) Run(ctx context.Context) error {
 	wait := 2 * time.Second
 	for ctx.Err() == nil {
 		t.emit("connecting", "")
+		t0 := time.Now()
 		c, err := t.connect(ctx)
 		if err != nil {
 			t.emit("failed", err.Error())
-			log.Printf("gagal tersambung: %v (ulang dalam %v)", err, wait)
+			// Lama percobaan memakai jam monotonik: bila jauh lebih singkat dari selisih jam di log,
+			// HP sempat tertidur selama percobaan itu.
+			log.Printf("gagal tersambung: %v (percobaan %v; ulang dalam %v)", err, time.Since(t0).Round(time.Second), wait)
 		} else {
 			log.Printf("tersambung (server %s); SOCKS5 di %s", c.ServerVersion(), t.Cfg.Listen)
 			t.client.Store(c)
@@ -173,10 +176,16 @@ func (t *Tunnel) Run(ctx context.Context) error {
 		case <-time.After(wait):
 		}
 		// Jeda bertambah agar radio tidak terus dibangunkan saat tidak ada sinyal.
-		wait = min(wait*2, 2*time.Minute)
+		wait = nextWait(wait)
 	}
 	return nil
 }
+
+// MaxWait membatasi jeda antar percobaan sambung ulang. Jaringan seluler sering
+// berganti, jadi jeda panjang hanya menunda pulih tanpa menghemat banyak daya.
+const MaxWait = 30 * time.Second
+
+func nextWait(w time.Duration) time.Duration { return min(w*2, MaxWait) }
 
 // Dial membuka koneksi ke addr lewat sesi SSH yang sedang aktif.
 func (t *Tunnel) emit(state, detail string) {

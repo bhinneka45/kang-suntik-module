@@ -1,7 +1,7 @@
 id=kang_suntik
 name=Kang Suntik
-version=0.3.40
-versionCode=43
+version=0.3.41
+versionCode=44
 author=bhinneka45
 description=Tunnel SSH dengan payload, tanpa aplikasi (tahap 3: WebUI dan notifikasi)
 updateJson=https://github.com/bhinneka45/kang-suntik-module/releases/latest/download/update.json

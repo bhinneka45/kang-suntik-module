@@ -82,8 +82,10 @@ func Dial(ctx context.Context, addr, proxy, payload string, lookup Lookup) (net.
 	}
 	rest, err := skipToBanner(conn)
 	if err != nil {
+		remote := conn.RemoteAddr().String()
 		conn.Close()
-		return nil, err
+		// Sebut alamat yang menolak, supaya terlihat apakah hanya sebagian IP yang bermasalah.
+		return nil, fmt.Errorf("%w [ke %s]", err, remote)
 	}
 	conn.SetDeadline(time.Time{})
 	return &prefixConn{Conn: conn, r: io.MultiReader(bytes.NewReader(rest), conn)}, nil

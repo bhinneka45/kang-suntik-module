@@ -140,3 +140,18 @@ func TestHostKeyPeringatan(t *testing.T) {
 		t.Fatalf("peringatan ganti server tidak lengkap: %q", s)
 	}
 }
+
+func TestNextWaitDibatasi(t *testing.T) {
+	w := 2 * time.Second
+	var got []time.Duration
+	for i := 0; i < 7; i++ {
+		w = nextWait(w)
+		got = append(got, w)
+	}
+	want := []time.Duration{4, 8, 16, 30, 30, 30, 30}
+	for i := range want {
+		if got[i] != want[i]*time.Second {
+			t.Fatalf("langkah %d: %v, seharusnya %v", i, got[i], want[i]*time.Second)
+		}
+	}
+}

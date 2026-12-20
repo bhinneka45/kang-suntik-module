@@ -62,3 +62,11 @@ func TestDialReportsStatus(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestDialErrorSebutAlamat(t *testing.T) {
+	p := serve(t, "HTTP/1.1 302 Found\r\n\r\n")
+	_, err := Dial(context.Background(), "a.test:80", p, "GET / HTTP/1.1[crlf][crlf]", nil)
+	if err == nil || !strings.Contains(err.Error(), "302") || !strings.Contains(err.Error(), "[ke "+p+"]") {
+		t.Fatalf("pesan harus memuat status dan alamat %s: %v", p, err)
+	}
+}
