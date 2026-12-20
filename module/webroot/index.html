@@ -178,6 +178,8 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
     <div class="grid">
       <button class="tool" id="at">Uji jalur aplikasi<small>Seperti WA dan YouTube</small></button>
       <button class="tool" id="dg">Diagnosa koneksi<small>Tunnel mati sementara</small></button>
+      <button class="tool" id="bs">Mulai uji baterai<small>Foto awal, tanpa proses tambahan</small></button>
+      <button class="tool" id="bv">Lihat hasil baterai<small>Banding dengan foto awal</small></button>
       <button class="tool full" id="rl">Muat log<small>Seluruh catatan daemon</small></button>
     </div>
   </div>
@@ -198,7 +200,7 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
 <div class="modal" id="modal"><div class="box"><h3 id="mt"></h3><p id="mp"></p><div class="grid"><button class="s" id="mn">Batal</button><button id="my">Lanjut</button></div></div></div>
 
 <script>
-const UIV="0.3.32";
+const UIV="0.3.34";
 const MOD="/data/adb/modules/kang_suntik", DATA="/data/adb/kang-suntik", CFG=DATA+"/config.json";
 const $=id=>document.getElementById(id);
 let n=0;
@@ -397,6 +399,8 @@ async function jobStart(btn,label,name,wait){
 $("at").onclick=e=>jobStart(e.currentTarget,"Uji jalur aplikasi","apptest","Menguji jalur aplikasi (sampai 1–2 menit)…");
 $("dg").onclick=async e=>{const b=e.currentTarget;if(!await ask("Diagnosa koneksi","Tunnel dimatikan sementara selama diagnosa (sekitar 1 menit). Nyalakan lagi lewat tombol di Beranda.","Mulai diagnosa"))return;
   jobStart(b,"Diagnosa","diag","Menjalankan diagnosa…")};
+$("bs").onclick=e=>{tab("tools");act("Uji baterai",async()=>{out(await sh(`sh ${MOD}/ksctl battery start`));return "Uji baterai dimulai"},e.currentTarget)};
+$("bv").onclick=e=>{tab("tools");act("Hasil baterai",async()=>{out(await sh(`sh ${MOD}/ksctl battery show`));return "Hasil baterai"},e.currentTarget)};
 $("rl").onclick=async e=>{await act("Muat log",async()=>{out(await sh(`sh ${MOD}/ksctl log all`));return "Log dimuat"},e.currentTarget)};
 $("clr").onclick=()=>out("");
 async function copyText(s){
