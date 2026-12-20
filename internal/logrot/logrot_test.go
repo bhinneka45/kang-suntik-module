@@ -42,7 +42,7 @@ func TestWriterAppend(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	w := &Writer{Path: p, Max: 10, W: f}
+	w := &Writer{Path: p, Max: 10, Every: 1, W: f}
 	w.Write([]byte("baris-pertama-panjang\n"))
 	w.Write([]byte("baris-kedua\n"))
 	if b, _ := os.ReadFile(p); string(b) != "baris-kedua\n" {
@@ -50,5 +50,26 @@ func TestWriterAppend(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(p + ".1"); string(b) != "baris-pertama-panjang\n" {
 		t.Fatalf("cadangan: %q", b)
+	}
+}
+
+// Pemeriksaan hanya pada tulisan pertama dan tiap Every byte, bukan tiap baris.
+func TestWriterTidakMemeriksaTiapBaris(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "ksd.log")
+	f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	w := &Writer{Path: p, Max: 10, Every: 1000, W: f}
+	w.Write([]byte("satu-dua-tiga\n")) // pemeriksaan pertama: file masih kosong
+	w.Write([]byte("empat-lima-enam\n"))
+	if _, err := os.Stat(p + ".1"); err == nil {
+		t.Fatal("belum waktunya memeriksa, cadangan tidak boleh ada")
+	}
+	w.Write([]byte(strings.Repeat("x", 1000) + "\n")) // melewati Every
+	w.Write([]byte("akhir\n"))
+	if _, err := os.Stat(p + ".1"); err != nil {
+		t.Fatal("setelah Every byte, log harus dirotasi")
 	}
 }

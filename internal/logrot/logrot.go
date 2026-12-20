@@ -5,20 +5,37 @@ package logrot
 import (
 	"io"
 	"os"
+	"sync"
 )
 
-// Writer meneruskan tulisan ke W setelah memeriksa ukuran file di Path.
+// Writer meneruskan tulisan ke W dan memeriksa ukuran file di Path pada tulisan pertama
+// lalu tiap Every byte tertulis (bawaan Max/16), bukan tiap baris, supaya hemat syscall.
 // File itu juga tujuan W (stderr daemon dialihkan shell dengan >>), jadi file
 // tidak diganti nama: isinya disalin ke Path+".1" lalu dikosongkan, dan mode
 // append membuat tulisan berikutnya mulai dari awal file.
 type Writer struct {
-	Path string
-	Max  int64
-	W    io.Writer
+	Path  string
+	Max   int64
+	Every int64 // 0 = Max/16
+	W     io.Writer
+
+	mu    sync.Mutex
+	since int64
+	ready bool
 }
 
 func (w *Writer) Write(p []byte) (int, error) {
-	Rotate(w.Path, w.Max)
+	w.mu.Lock()
+	every := w.Every
+	if every <= 0 {
+		every = w.Max / 16
+	}
+	if !w.ready || w.since >= every {
+		Rotate(w.Path, w.Max)
+		w.ready, w.since = true, 0
+	}
+	w.since += int64(len(p))
+	w.mu.Unlock()
 	return w.W.Write(p)
 }
 
