@@ -32,6 +32,8 @@ Kontrol juga lewat WebUI: KernelSU > Modul > Kang Suntik > buka. Notifikasi munc
 
 DNS lewat tunnel disimpan sesuai TTL-nya (paling lama 5 menit), pertanyaan kembar yang sedang berjalan digabung, dan bila server `remote_dns` gagal dipakai server cadangan (1.1.1.1, 8.8.8.8, atau 9.9.9.9, yang berbeda dari server utama). Laporan lengkap menyebut jumlah jawaban dari cache.
 
+SOCKS5 lokal mati secara bawaan (tanpa sandi, jadi aplikasi apa pun di HP bisa memakainya); nyalakan dengan `"socks": true` di config bila perlu, alamatnya `listen` (hanya loopback). Peringatan config (kunci salah ketik, `listen` bukan loopback, dan sejenisnya) tampil sebagai banner di Beranda WebUI.
+
 Pencarian alamat proxy/server memakai DNS operator yang sedang aktif lebih dulu, lalu `dns` di config, lalu cache terakhir yang berhasil. Mengisi proxy dengan alamat IP menghindari DNS sama sekali.
 
 ## Uji baterai

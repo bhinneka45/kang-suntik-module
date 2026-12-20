@@ -78,7 +78,7 @@ func TestEndToEnd(t *testing.T) {
 	free.Close()
 
 	tun := &Tunnel{
-		Cfg:       &config.Config{Addr: server, User: "u", Pass: "p", Listen: socksAddr, KeepAlive: 1},
+		Cfg:       &config.Config{Addr: server, User: "u", Pass: "p", Listen: socksAddr, Socks: true, KeepAlive: 1},
 		KnownHost: filepath.Join(t.TempDir(), "known"),
 	}
 	ctx, cancel := context.WithCancel(context.Background())

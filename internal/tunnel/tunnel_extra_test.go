@@ -64,7 +64,7 @@ func TestSocksHalfClose(t *testing.T) {
 	socksAddr := free.Addr().String()
 	free.Close()
 	tun := &Tunnel{
-		Cfg:       &config.Config{Addr: server, User: "u", Pass: "p", Listen: socksAddr, KeepAlive: 60},
+		Cfg:       &config.Config{Addr: server, User: "u", Pass: "p", Listen: socksAddr, Socks: true, KeepAlive: 60},
 		KnownHost: filepath.Join(t.TempDir(), "known"),
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -153,5 +153,24 @@ func TestNextWaitDibatasi(t *testing.T) {
 		if got[i] != want[i]*time.Second {
 			t.Fatalf("langkah %d: %v, seharusnya %v", i, got[i], want[i]*time.Second)
 		}
+	}
+}
+
+// Tanpa socks=true tidak ada pendengar SOCKS5 sama sekali.
+func TestSocksMatiBawaan(t *testing.T) {
+	free, _ := net.Listen("tcp", "127.0.0.1:0")
+	addr := free.Addr().String()
+	free.Close()
+	tun := &Tunnel{
+		Cfg:       &config.Config{Addr: "127.0.0.1:1", User: "u", Pass: "p", Listen: addr, KeepAlive: 60},
+		KnownHost: filepath.Join(t.TempDir(), "known"),
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go tun.Run(ctx)
+	time.Sleep(300 * time.Millisecond)
+	if c, err := net.Dial("tcp", addr); err == nil {
+		c.Close()
+		t.Fatal("SOCKS5 tidak boleh mendengar bila socks=false")
 	}
 }

@@ -17,7 +17,8 @@ type Config struct {
 	Server    string `json:"server"` // host:port@user:pass
 	Payload   string `json:"payload"`
 	Proxy     string `json:"proxy"`      // host:port, kosong = langsung ke server
-	Listen    string `json:"listen"`     // alamat SOCKS5 lokal
+	Listen    string `json:"listen"`     // alamat SOCKS5 lokal (dipakai bila socks=true)
+	Socks     bool   `json:"socks"`      // nyalakan SOCKS5 lokal; bawaan mati karena jalur utama adalah pengalihan transparan
 	DNS       string `json:"dns"`        // dipakai untuk mencari alamat server/proxy
 	KeepAlive int    `json:"keepalive"`  // detik
 	Notice    string `json:"-"`          // peringatan hasil koreksi otomatis

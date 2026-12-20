@@ -123,22 +123,26 @@ func (t *Tunnel) keepAlive(c *ssh.Client, done <-chan struct{}) {
 	}
 }
 
-// Run melayani SOCKS5 dan menyambung ulang SSH sampai ctx dibatalkan.
+// Run menyambung ulang SSH sampai ctx dibatalkan, dan melayani SOCKS5 lokal bila diaktifkan.
 func (t *Tunnel) Run(ctx context.Context) error {
-	l, err := net.Listen("tcp", t.Cfg.Listen)
-	if err != nil {
-		return err
-	}
-	go func() { <-ctx.Done(); l.Close() }()
-	go func() {
-		for {
-			c, err := l.Accept()
-			if err != nil {
-				return
-			}
-			go t.socks(c)
+	// SOCKS5 lokal tanpa sandi bisa dipakai aplikasi apa pun di HP, jadi hanya dibuka bila diminta.
+	if t.Cfg.Socks {
+		l, err := net.Listen("tcp", t.Cfg.Listen)
+		if err != nil {
+			return err
 		}
-	}()
+		log.Printf("SOCKS5 lokal aktif di %s (tanpa sandi, hanya loopback)", t.Cfg.Listen)
+		go func() { <-ctx.Done(); l.Close() }()
+		go func() {
+			for {
+				c, err := l.Accept()
+				if err != nil {
+					return
+				}
+				go t.socks(c)
+			}
+		}()
+	}
 
 	wait := 2 * time.Second
 	for ctx.Err() == nil {
@@ -151,7 +155,7 @@ func (t *Tunnel) Run(ctx context.Context) error {
 			// HP sempat tertidur selama percobaan itu.
 			log.Printf("gagal tersambung: %v (percobaan %v; ulang dalam %v)", err, time.Since(t0).Round(time.Second), wait)
 		} else {
-			log.Printf("tersambung (server %s); SOCKS5 di %s", c.ServerVersion(), t.Cfg.Listen)
+			log.Printf("tersambung (server %s)", c.ServerVersion())
 			t.client.Store(c)
 			t.emit("connected", t.Cfg.Addr)
 			done := make(chan struct{})

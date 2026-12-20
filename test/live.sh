@@ -8,6 +8,12 @@ cp -r module "$T/mod"
 K="sh $T/mod/ksctl"
 fail() { echo "GAGAL $1"; exit 1; }
 
+# --- peringatan config di status ---
+$K status | grep -q 'PERINGATAN config' && fail "tanpa berkas notice tidak boleh ada peringatan"
+echo "kunci \"remote_dn\" tidak dikenal" > "$KS_DATA/notice"
+$K status | grep -q 'PERINGATAN config: kunci "remote_dn" tidak dikenal' || fail "status harus memuat peringatan config"
+rm -f "$KS_DATA/notice"
+
 # --- ping ---
 OUT=$($K ping show)
 echo "$OUT" | grep -q '^on=0$' || fail "bawaan ping harus mati"

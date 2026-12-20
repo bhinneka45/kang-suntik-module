@@ -68,8 +68,13 @@ func main() {
 	if err != nil {
 		log.Fatalf("konfigurasi: %v", err)
 	}
+	// Peringatan config juga ditulis ke berkas supaya WebUI bisa menampilkannya.
+	noticeFile := filepath.Join(dir, "notice")
 	if cfg.Notice != "" {
 		log.Printf("PERHATIAN: %s", cfg.Notice)
+		os.WriteFile(noticeFile, []byte(cfg.Notice+"\n"), 0o600)
+	} else {
+		os.Remove(noticeFile)
 	}
 	if *check {
 		return

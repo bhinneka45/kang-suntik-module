@@ -60,3 +60,28 @@ printf '#!/bin/sh\necho "  TransportType: CELLULAR_VPN"\n' > "$T/bin/dumpsys"; c
 OUT=$(PATH="$T/bin:$PATH" sh "$T/mod/ksctl" status)
 echo "$OUT" | grep -q "VPN lain aktif (tun0)" || { echo "GAGAL peringatan VPN lain"; echo "$OUT"; exit 1; }
 echo "LULUS apptest"
+
+# Bagian hotspot diringkas: aturan berhitungan 0 tidak ditampilkan, aturan yang pernah cocok tetap ada.
+touch "$KS_DATA/share"
+cat > "$T/bin/iptables" <<'F'
+#!/bin/sh
+case "$*" in
+  *"-S KS_SHARE"*) echo "-A KS_SHARE -i wlan1 -p tcp -j REDIRECT"; echo "-A KS_SHARE -i swlan0 -p tcp -j REDIRECT"; echo "-A KS_SHARE -i wlan1 -p udp -j REDIRECT" ;;
+  *"-L KS_SHARE"*) cat <<X
+Chain KS_SHARE (1 references)
+    pkts      bytes target     prot opt in     out     source               destination
+       0        0 REDIRECT   tcp  --  wlan1  *       0.0.0.0/0            0.0.0.0/0            redir ports 12345
+      12      900 REDIRECT   tcp  --  swlan0 *       0.0.0.0/0            0.0.0.0/0            redir ports 12345
+       0        0 REDIRECT   udp  --  wlan1  *       0.0.0.0/0            0.0.0.0/0            udp dpt:53 redir ports 1053
+X
+  ;;
+  *) exit 0 ;;
+esac
+F
+chmod +x "$T/bin/iptables"
+OUT=$(PATH="$T/bin:$PATH" sh "$T/mod/ksctl" report)
+echo "$OUT" | grep -q "swlan0 \*       0.0.0.0/0            0.0.0.0/0            redir ports 12345" || { echo "GAGAL aturan hotspot yang pernah cocok hilang"; echo "$OUT"; exit 1; }
+echo "$OUT" | grep -q "wlan1  \*" && { echo "GAGAL aturan berhitungan 0 seharusnya disembunyikan"; exit 1; }
+echo "$OUT" | grep -q "(2 aturan berhitungan 0 tidak ditampilkan)" || { echo "GAGAL ringkasan aturan nol"; echo "$OUT"; exit 1; }
+echo "$OUT" | grep -q "antarmuka dicakup aturan hotspot: swlan0 wlan1" || { echo "GAGAL daftar antarmuka"; echo "$OUT"; exit 1; }
+echo "LULUS ringkasan hotspot"
