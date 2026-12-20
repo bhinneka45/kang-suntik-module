@@ -1,6 +1,51 @@
 package config
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func muat(t *testing.T, isi string) *Config {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(p, []byte(isi), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestKunciTakDikenal(t *testing.T) {
+	c := muat(t, `{"server":"a.test:80@u:p","keepalve":30,"foo":1}`)
+	for _, want := range []string{`"keepalve"`, `"keepalive"`, `"foo"`} {
+		if !strings.Contains(c.Notice, want) {
+			t.Fatalf("Notice tidak memuat %s: %q", want, c.Notice)
+		}
+	}
+	if c.KeepAlive != 60 {
+		t.Fatalf("kunci salah ketik tidak boleh dipakai: %d", c.KeepAlive)
+	}
+}
+
+func TestKunciDikenalTanpaPeringatan(t *testing.T) {
+	// Huruf besar-kecil diterima encoding/json, jadi tidak boleh diperingatkan.
+	c := muat(t, `{"Server":"a.test:80@u:p","payload":"","proxy":"","listen":"127.0.0.1:1080","dns":"1.1.1.1","keepalive":30,"remote_dns":"1.1.1.1"}`)
+	if c.Notice != "" {
+		t.Fatalf("tidak boleh ada peringatan: %q", c.Notice)
+	}
+}
+
+func TestPeringatanBerganda(t *testing.T) {
+	c := muat(t, `{"server":"a.test:80@u:p","remote_dns":"8.8.8.8:443","zzz":1}`)
+	if !strings.Contains(c.Notice, "zzz") || !strings.Contains(c.Notice, "port web") {
+		t.Fatalf("kedua peringatan harus ada: %q", c.Notice)
+	}
+}
 
 func TestDNSPortOtomatis(t *testing.T) {
 	c := &Config{Server: "a.test:80@u:p", DNS: "1.1.1.1", RemoteDNS: "2001:db8::1"}

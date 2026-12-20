@@ -35,6 +35,7 @@ func (t *Tunnel) hostKey(_ string, _ net.Addr, key ssh.PublicKey) error {
 	got := ssh.FingerprintSHA256(key)
 	b, err := os.ReadFile(t.KnownHost)
 	if errors.Is(err, os.ErrNotExist) {
+		log.Printf("server %s dipercaya pada sambungan pertama; sidik jari %s dicatat", t.Cfg.Addr, got)
 		return os.WriteFile(t.KnownHost, []byte(t.Cfg.Addr+" "+got), 0o600)
 	}
 	if err != nil {
@@ -42,6 +43,8 @@ func (t *Tunnel) hostKey(_ string, _ net.Addr, key ssh.PublicKey) error {
 	}
 	addr, want, _ := strings.Cut(strings.TrimSpace(string(b)), " ")
 	if addr != t.Cfg.Addr { // ganti server: catat ulang
+		// Tidak ada pembanding untuk server baru, jadi minimal tercatat di log.
+		log.Printf("PERHATIAN: server berganti dari %s ke %s; sidik jari baru %s dicatat tanpa pembanding", addr, t.Cfg.Addr, got)
 		return os.WriteFile(t.KnownHost, []byte(t.Cfg.Addr+" "+got), 0o600)
 	}
 	if want != got {
@@ -211,9 +214,23 @@ func (t *Tunnel) socks(c net.Conn) {
 	reply(c, 0)
 	c.SetDeadline(time.Time{})
 	done := make(chan struct{}, 2)
-	go func() { io.Copy(r, c); done <- struct{}{} }()
-	go func() { io.Copy(c, r); done <- struct{}{} }()
+	// Satu arah selesai = kirim penanda "selesai menulis" ke ujung sana, bukan menutup
+	// kedua arah, supaya balasan yang masih di jalan (klien sudah selesai mengirim) tetap sampai.
+	pipe := func(dst, src net.Conn) {
+		io.Copy(dst, src)
+		if w, ok := dst.(interface{ CloseWrite() error }); ok {
+			w.CloseWrite()
+		}
+		done <- struct{}{}
+	}
+	go pipe(r, c)
+	go pipe(c, r)
 	<-done
+	// Beri arah sebaliknya waktu untuk selesai (sama dengan forwardN di package redirect).
+	select {
+	case <-done:
+	case <-time.After(time.Minute):
+	}
 }
 
 func reply(w io.Writer, code byte) {

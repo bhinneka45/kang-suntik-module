@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"reflect"
+	"sort"
 	"strings"
 )
 
@@ -32,7 +34,87 @@ func Load(path string) (*Config, error) {
 	if err := json.Unmarshal(b, c); err != nil {
 		return nil, fmt.Errorf("JSON tidak valid: %w", err)
 	}
+	for _, k := range unknownKeys(b) {
+		c.note(k.warning())
+	}
 	return c, c.parse()
+}
+
+// note menambahkan satu peringatan ke Notice (beberapa peringatan dipisah "; ").
+func (c *Config) note(s string) {
+	if c.Notice != "" {
+		c.Notice += "; "
+	}
+	c.Notice += s
+}
+
+type unknownKey struct{ name, hint string }
+
+func (k unknownKey) warning() string {
+	if k.hint != "" {
+		return fmt.Sprintf("kunci %q tidak dikenal dan diabaikan (maksud Anda %q?)", k.name, k.hint)
+	}
+	return fmt.Sprintf("kunci %q tidak dikenal dan diabaikan", k.name)
+}
+
+// unknownKeys mencari kunci JSON di b yang bukan kolom Config, biasanya salah ketik.
+// Pencocokan tidak membedakan huruf besar-kecil, sama seperti encoding/json.
+func unknownKeys(b []byte) []unknownKey {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(b, &m) != nil {
+		return nil
+	}
+	var known []string
+	t := reflect.TypeOf(Config{})
+	for i := 0; i < t.NumField(); i++ {
+		if name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ","); name != "" && name != "-" {
+			known = append(known, name)
+		}
+	}
+	var out []unknownKey
+	for k := range m {
+		ok := false
+		for _, n := range known {
+			if strings.EqualFold(k, n) {
+				ok = true
+				break
+			}
+		}
+		if ok {
+			continue
+		}
+		u := unknownKey{name: k}
+		for _, n := range known {
+			if editDistance(strings.ToLower(k), n) <= 2 {
+				u.hint = n
+				break
+			}
+		}
+		out = append(out, u)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].name < out[j].name })
+	return out
+}
+
+// editDistance menghitung jarak Levenshtein dua string pendek.
+func editDistance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur := make([]int, len(b)+1)
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(b)]
 }
 
 // withPort menambahkan :53 bila alamat DNS ditulis tanpa port.
@@ -59,7 +141,7 @@ func (c *Config) parse() error {
 	// Port web (80/443/8080) di kolom DNS hampir pasti salah ketik: server DNS tidak melayani
 	// pencarian nama di sana, sehingga semua DNS aplikasi gagal. Pakai 53.
 	if h, p, err := net.SplitHostPort(c.RemoteDNS); err == nil && (p == "80" || p == "443" || p == "8080") {
-		c.Notice = fmt.Sprintf("remote_dns %s memakai port web %s; dipakai port 53", c.RemoteDNS, p)
+		c.note(fmt.Sprintf("remote_dns %s memakai port web %s; dipakai port 53", c.RemoteDNS, p))
 		c.RemoteDNS = net.JoinHostPort(h, "53")
 	}
 	addr, cred, ok := strings.Cut(c.Server, "@")

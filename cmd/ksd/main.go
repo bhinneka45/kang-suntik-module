@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/bhinneka45/kang-suntik-module/internal/config"
+	"github.com/bhinneka45/kang-suntik-module/internal/logrot"
 	"github.com/bhinneka45/kang-suntik-module/internal/pinger"
 	"github.com/bhinneka45/kang-suntik-module/internal/probe"
 	"github.com/bhinneka45/kang-suntik-module/internal/redirect"
@@ -57,6 +58,11 @@ func main() {
 		}
 		return
 	}
+
+	// Semua baris log melewati penulis ini, jadi ukuran file log terjaga walau
+	// ping otomatis mati. Daemon berjalan lama dan hanya ksctl start yang memangkas log.
+	dir := filepath.Dir(*known)
+	log.SetOutput(&logrot.Writer{Path: filepath.Join(dir, "ksd.log"), Max: 512 << 10, W: os.Stderr})
 
 	cfg, err := config.Load(*path)
 	if err != nil {
@@ -116,7 +122,6 @@ func main() {
 		}
 		return
 	}
-	dir := filepath.Dir(*known)
 	var last string
 	t.OnState = func(state, detail string) {
 		// Tulis ke file dan kirim notifikasi hanya saat status berubah.
@@ -125,7 +130,8 @@ func main() {
 			return
 		}
 		last = state
-		exec.Command("sh", filepath.Join(*mod, "notify.sh"), state, detail).Start()
+		// Run (bukan Start) agar proses notify.sh yang selesai langsung dibersihkan, bukan jadi zombie.
+		go exec.Command("sh", filepath.Join(*mod, "notify.sh"), state, detail).Run()
 	}
 	// Ping otomatis: dinyalakan lewat ksctl ping (ping.conf + sinyal USR2).
 	reload := make(chan struct{}, 1)
@@ -139,10 +145,9 @@ func main() {
 			}
 		}
 	}()
-	pingConf, logPath := filepath.Join(dir, "ping.conf"), filepath.Join(dir, "ksd.log")
+	pingConf := filepath.Join(dir, "ping.conf")
 	go pinger.Run(ctx, func() pinger.Settings { return pinger.Load(pingConf) }, t.Dial,
-		pinger.FileOut(filepath.Join(dir, "ping.last")),
-		func(f string, a ...any) { rotate(logPath, 512<<10); log.Printf(f, a...) }, reload)
+		pinger.FileOut(filepath.Join(dir, "ping.last")), log.Printf, reload)
 	if *transparent {
 		if err := redirect.Serve(ctx, "127.0.0.1:12345", 1053, cfg.RemoteDNS, t.Dial, *share); err != nil {
 			log.Fatalf("redirect: %v", err)
@@ -150,13 +155,5 @@ func main() {
 	}
 	if err := t.Run(ctx); err != nil {
 		log.Fatal(err)
-	}
-}
-
-// rotate mengosongkan log yang terlalu besar; penulis memakai mode append,
-// jadi daemon tetap menulis ke awal file yang baru.
-func rotate(path string, max int64) {
-	if st, err := os.Stat(path); err == nil && st.Size() > max {
-		os.Truncate(path, 0)
 	}
 }

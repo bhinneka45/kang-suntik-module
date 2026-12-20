@@ -1,5 +1,6 @@
 #!/system/bin/sh
-# Pemakaian: fw.sh up <gid-daemon> | fw.sh down   (KS_SHARE=1: klien hotspot ikut ditunnel)
+# Pemakaian: fw.sh up <gid-daemon> | fw.sh down | fw.sh guard   (KS_SHARE=1: klien hotspot ikut ditunnel)
+# guard: hanya memasang pelindung port daemon (mode hotspot), sebelum daemon dijalankan.
 # TCP dan DNS dibelokkan ke daemon (KS_DNS_DIRECT=1: DNS dibiarkan langsung); UDP lain dan IPv6 ditolak agar tidak bocor.
 TCP_PORT=12345
 DNS_PORT=1053
@@ -120,9 +121,14 @@ share4() {
   for i in $SHARE_IFS; do
     ip4 -A KS_FWD -i "$i" -p udp -j REJECT || return 1
   done
-  ip4 -I FORWARD -j KS_FWD || return 1
+  ip4 -I FORWARD -j KS_FWD
+}
 
-  # Port daemon hanya boleh dijangkau dari lo dan antarmuka hotspot.
+# Port daemon hanya boleh dijangkau dari lo dan antarmuka hotspot. Daemon mode hotspot mendengar
+# di semua alamat, jadi pelindung ini dipasang lebih dulu (fw.sh guard, dipanggil ksctl sebelum
+# daemon jalan) dan dipasang lagi tepat setelah down di "up", supaya port tidak sempat terbuka.
+guard4() {
+  unhook_in ip4 filter INPUT KS_IN
   ip4 -N KS_IN && ip4 -A KS_IN -i lo -j RETURN || return 1
   for i in $SHARE_IFS; do ip4 -A KS_IN -i "$i" -j RETURN || return 1; done
   ip4 -A KS_IN -p tcp -m multiport --dports $TCP_PORT,$DNS_PORT -j DROP &&
@@ -140,10 +146,14 @@ case "$1" in
   up)
     [ -n "$2" ] || { echo "gid belum diisi"; exit 1; }
     down
+    if [ "$KS_SHARE" = 1 ]; then
+      guard4 || { echo "pelindung port hotspot gagal"; down; exit 1; }
+    fi
     up4 "$2" && up6 "$2" || { down; exit 1; }
     if [ "$KS_SHARE" = 1 ]; then
       share4 && share6 || { echo "aturan hotspot gagal"; down; exit 1; }
     fi ;;
+  guard) guard4 || exit 1 ;;
   down) down ;;
-  *) echo "pemakaian: $0 up <gid>|down"; exit 1 ;;
+  *) echo "pemakaian: $0 up <gid>|down|guard"; exit 1 ;;
 esac

@@ -110,11 +110,15 @@ tailfile() {
 
 dnsflag() { [ -f "$DATA/dns_direct" ] && echo 1 || echo 0; }
 shareflag() { [ -f "$DATA/share" ] && echo 1 || echo 0; }
-# Pasang aturan jaringan dengan mode DNS dan hotspot saat ini.
-fwup() {
+# Daftar antarmuka hotspot untuk fw.sh (kosong = bawaan fw.sh).
+fwenv() {
   KS_SHARE_IFS=$(cat "$DATA/share_ifs" 2>/dev/null)
   export KS_SHARE_IFS
   [ -n "$KS_SHARE_IFS" ] || unset KS_SHARE_IFS
+}
+# Pasang aturan jaringan dengan mode DNS dan hotspot saat ini.
+fwup() {
+  fwenv
   KS_DNS_DIRECT=$(dnsflag) KS_SHARE=$(shareflag) sh "$MOD/fw.sh" up $GID
 }
 
@@ -244,6 +248,11 @@ start() {
   running && { echo "sudah berjalan"; return 0; }
   [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 262144 ] && : > "$LOG"
   "$MOD/ksd" -check >> "$LOG" 2>&1 || { echo "konfigurasi salah, cek: ksctl log"; return 1; }
+  # Hotspot: daemon mendengar di semua alamat, jadi port daemon dijaga iptables sebelum daemon jalan.
+  if [ "$(shareflag)" = 1 ]; then
+    fwenv
+    sh "$MOD/fw.sh" guard >> "$LOG" 2>&1 || { echo "pelindung port hotspot gagal, cek: ksctl log"; return 1; }
+  fi
   # Sesi sendiri (setsid) supaya tidak ikut mati saat WebUI/KernelSU ditutup; pembungkus
   # mencatat kode keluar agar kematian diam-diam (SIGKILL=137, SIGHUP=129) terlihat di log.
   SS=""; command -v setsid >/dev/null 2>&1 && SS=setsid
