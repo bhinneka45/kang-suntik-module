@@ -2,7 +2,14 @@
 # Uji pengawas daemon dengan ksd tiruan: jalan ulang saat mati diam-diam, berhenti saat dihentikan,
 # dan menyerah (melepas aturan jaringan) bila terus mati.
 set -e
-T=$(mktemp -d); trap 'kill $(cat "$T/data/supervisor.pid" 2>/dev/null) 2>/dev/null; rm -rf "$T"' EXIT
+T=$(mktemp -d)
+cleanup() {
+  s=$?
+  if [ -f "$T/data/supervisor.pid" ]; then kill "$(cat "$T/data/supervisor.pid")" 2>/dev/null; fi
+  rm -rf "$T"
+  exit $s
+}
+trap cleanup EXIT
 export KS_DATA=$T/data KT=$T KS_RESTART_DELAY=1
 M=$T/mod; mkdir -p "$M" "$KS_DATA"
 cp module/ksctl module/supervise.sh "$M/"
