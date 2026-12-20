@@ -18,8 +18,7 @@ jobs:
       - run: go mod tidy
       - run: go vet ./...
       - run: go test -race ./...
-      - name: Periksa skrip (shellcheck, informasi saja)
-        continue-on-error: true
+      - name: Periksa skrip (shellcheck)
         run: shellcheck -s sh -S warning module/ksctl module/fw.sh module/supervise.sh module/notify.sh module/dns.sh module/service.sh module/customize.sh module/uninstall.sh
       - name: Uji laporan
         run: sh test/report.sh

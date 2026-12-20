@@ -86,7 +86,7 @@ jobcmd() {
       $SS nohup sh -c 'sh "$0" "$1" > "$2" 2>&1; rm -f "$3"' "$MOD/ksctl" "$2" "$JOBOUT" "$JOBRUN" >/dev/null 2>&1 </dev/null &
       echo started ;;
     read)
-      st=done; jobrunning && st=running
+      st="done"; jobrunning && st=running
       [ -f "$JOBOUT" ] || st=idle
       echo "$st"
       tailfile "$JOBOUT" "${2:-0}" ;;
@@ -181,6 +181,8 @@ batsnap() {
   ut=0; stt=0; cs=0; rss=0; stime=0; pid=0
   if running; then
     pid=$(cat "$PID")
+    # Pemecahan kata disengaja: tiap bidang /proc/<pid>/stat jadi satu parameter.
+    # shellcheck disable=SC2046
     set -- $(sed 's/^[0-9]* ([^)]*) //' "$PROCFS/$pid/stat" 2>/dev/null)
     # setelah "pid (nama)" bidang ke-1 = state; utime = bidang ke-12, stime = ke-13, starttime = ke-20
     ut=${12:-0}; stt=${13:-0}; stime=${20:-0}
