@@ -43,7 +43,9 @@ label small{font-weight:400;color:var(--mut);font-size:12px}
 input,textarea{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln);border-radius:12px;padding:13px;font:14px ui-monospace,SFMono-Regular,Menlo,monospace;min-height:48px}
 input:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:-1px;border-color:transparent}
 textarea{min-height:104px;resize:vertical}
-.eye{position:absolute;right:6px;top:6px;width:auto;min-height:36px;padding:0 12px;background:var(--sf2);color:var(--mut);font-size:12px;border-radius:9px}
+.eye{display:block;margin:8px 0 0 auto;width:auto;min-height:36px;padding:0 14px;background:var(--sf2);color:var(--mut);font-size:12px;border-radius:9px}
+textarea.one{min-height:48px;height:48px;resize:none;white-space:pre;overflow-x:auto;overflow-y:hidden;line-height:20px}
+.mask{-webkit-text-security:disc}
 button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:0 14px;min-height:48px;background:var(--acc);color:var(--accfg);cursor:pointer;transition:.15s}
 button:active:not(:disabled){transform:scale(.98);filter:brightness(.92)}
 button.s{background:var(--sf2);color:var(--fg)}
@@ -156,7 +158,8 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
 <section id="t-set">
   <div class="card"><h2>Akun &amp; koneksi</h2>
     <label for="server">Server <small>host:port@user:sandi</small></label>
-    <div class="fld"><input id="server" type="password" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="eye" id="eye" type="button">Tampilkan</button></div>
+    <textarea id="server" class="one mask" rows="1" wrap="off" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+    <button class="eye" id="eye" type="button">Tampilkan</button>
     <label for="payload">Payload <small>boleh pakai [crlf] [split] [host]</small></label>
     <textarea id="payload" spellcheck="false"></textarea>
     <label for="proxy">Remote proxy <small>host:port, kosongkan jika tidak ada</small></label>
@@ -202,7 +205,7 @@ select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--ln
 <div class="modal" id="modal"><div class="box"><h3 id="mt"></h3><p id="mp"></p><div class="grid"><button class="s" id="mn">Batal</button><button id="my">Lanjut</button></div></div></div>
 
 <script>
-const UIV="0.3.39";
+const UIV="0.3.40";
 const MOD="/data/adb/modules/kang_suntik", DATA="/data/adb/kang-suntik", CFG=DATA+"/config.json";
 const $=id=>document.getElementById(id);
 let n=0;
@@ -360,7 +363,9 @@ const F=["server","payload","proxy","remote_dns","keepalive"];let saved={};
 const cur=()=>Object.fromEntries(F.map(k=>[k,$(k).value]));
 function dirty(){const d=F.some(k=>$(k).value!==saved[k]);$("dirty").textContent=d?"Ada perubahan yang belum disimpan.":""}
 F.forEach(k=>$(k).addEventListener("input",dirty));
-$("eye").onclick=()=>{const p=$("server").type==="password";$("server").type=p?"text":"password";$("eye").textContent=p?"Sembunyikan":"Tampilkan"};
+$("eye").onclick=()=>{const h=$("server").classList.toggle("mask");$("eye").textContent=h?"Tampilkan":"Sembunyikan"};
+$("server").addEventListener("keydown",e=>{if(e.key==="Enter")e.preventDefault()});
+$("server").addEventListener("input",e=>{const t=e.target;if(/[\r\n]/.test(t.value)){const i=t.selectionStart;t.value=t.value.replace(/[\r\n]/g,"");t.setSelectionRange(i,i)}});
 async function load(){
   try{const c=JSON.parse(await sh(`cat ${CFG}`));for(const k of F)$(k).value=c[k]??"";saved=cur();dirty()}
   catch(e){toast("Belum ada config: "+e.message,true)}
