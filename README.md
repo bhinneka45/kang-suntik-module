@@ -6,7 +6,7 @@ Modul KernelSU: tunnel SSH dengan payload dan remote proxy, tanpa aplikasi.
 - [x] 1. Mesin koneksi (payload, proxy, SSH, SOCKS5 lokal, sambung ulang)
 - [x] 2. Seluruh trafik HP lewat tunnel (iptables, DNS, anti-bocor)
 - [x] 3. WebUI KernelSU dan notifikasi
-- [ ] 4. Hotspot (4a, ada), ping otomatis (ada), uji baterai (4b)
+- [x] 4. Hotspot, ping otomatis, uji baterai (hotspot menunggu uji lebih lanjut di HP)
 
 ## Pakai
 1. Pasang zip dari [Releases](../../releases/latest) (update berikutnya muncul langsung di KernelSU > Modul > Perbarui), tanpa reboot.
@@ -30,5 +30,8 @@ Kontrol juga lewat WebUI: KernelSU > Modul > Kang Suntik > buka. Notifikasi munc
 - Hotspot: nyalakan "Bagikan lewat tunnel" di WebUI lalu hidupkan hotspot Android; klien ikut TCP+DNS lewat tunnel, UDP dan IPv6 mereka ditolak.
 
 Pencarian alamat proxy/server memakai DNS operator yang sedang aktif lebih dulu, lalu `dns` di config, lalu cache terakhir yang berhasil. Mengisi proxy dengan alamat IP menghindari DNS sama sekali.
+
+## Uji baterai
+Di tab Alat: **Mulai uji baterai** mengambil foto keadaan (baterai, muatan, CPU dan "bangun" daemon). Setelah beberapa jam, **Lihat hasil baterai** membandingkannya dengan sekarang. Tidak ada timer atau proses tambahan, jadi pengujinya sendiri tidak memakai baterai. Cabut charger selama uji. Angka baterai milik seluruh HP; bandingkan dua uji serupa (tunnel nyala vs mati) untuk menilai modul. Lewat terminal: `ksctl battery start|show|stop`.
 
 Jangan simpan akun SSH di repo ini.

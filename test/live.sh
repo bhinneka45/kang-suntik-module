@@ -39,6 +39,37 @@ $K status | grep -q '^hotspot: aktif$' || fail "status memuat hotspot"
 $K share off >/dev/null 2>&1; [ ! -f "$KS_DATA/share" ] || fail "share off"
 $K share bukan >/dev/null 2>&1 && fail "argumen share asing harus ditolak"
 
+# --- uji baterai ---
+P=$T/proc; B=$T/bat; mkdir -p "$P/4242" "$B"
+echo ksd > "$P/4242/cmdline"
+mkproc() { # $1=utime $2=stime $3=voluntary $4=nonvoluntary
+  echo "4242 (ksd) S 1 1 1 0 -1 0 0 0 0 0 $1 $2 0 0 20 0 8 0 777 0 0" > "$P/4242/stat"
+  printf 'VmRSS:\t   20480 kB\nvoluntary_ctxt_switches:\t%s\nnonvoluntary_ctxt_switches:\t%s\n' "$3" "$4" > "$P/4242/status"
+}
+echo 4242 > "$KS_DATA/ksd.pid"
+export KS_PROCFS=$P KS_BATDIR=$B
+echo 90 > "$B/capacity"; echo 4000000 > "$B/charge_counter"; echo Discharging > "$B/status"; echo 300 > "$B/temp"
+$K battery show | grep -q "Belum ada uji baterai" || fail "battery show tanpa mulai"
+mkproc 100 50 1000 500
+$K battery start | grep -q "dimulai" || fail "battery start"
+sleep 2
+mkproc 220 80 1400 600; echo 88 > "$B/capacity"; echo 3880000 > "$B/charge_counter"
+OUT=$($K battery show)
+echo "$OUT" | grep -q "90% -> 88% (-2%)" || fail "battery persen: $OUT"
+echo "$OUT" | grep -q "Muatan terpakai: 120 mAh" || fail "battery mAh: $OUT"
+echo "$OUT" | grep -q "CPU daemon: 1,50 dtk" || fail "battery cpu: $OUT"
+echo "$OUT" | grep -q "Bangun daemon.*: 500 total" || fail "battery bangun: $OUT"
+echo "$OUT" | grep -q "Memori daemon: 20 MB" || fail "battery memori: $OUT"
+echo Charging > "$B/status"
+$K battery show | grep -q "PERHATIAN: HP sempat diisi" || fail "battery charging"
+echo Discharging > "$B/status"
+mkproc 10 5 10 5; sed -i 's/ 777 / 999 /' "$P/4242/stat"
+$K battery show | grep -q "dimulai ulang" || fail "battery restart daemon"
+$K battery stop >/dev/null; [ ! -f "$KS_DATA/battery.snap" ] || fail "battery stop"
+$K battery lain >/dev/null 2>&1 && fail "argumen battery asing"
+unset KS_PROCFS KS_BATDIR
+rm -f "$KS_DATA/ksd.pid"
+
 # --- logtail ---
 printf 'aaa\nbbb\n' > "$KS_DATA/ksd.log"
 OUT=$($K logtail -1); [ "$(echo "$OUT" | head -n 1)" = 8 ] && echo "$OUT" | grep -q bbb || fail "logtail awal: $OUT"

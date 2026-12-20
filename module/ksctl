@@ -1,13 +1,16 @@
 #!/system/bin/sh
-# Pemakaian: ksctl start|stop|restart|status|log|logtail|ping|job|diag|apptest|dnsmode|report
+# Pemakaian: ksctl start|stop|restart|status|log|logtail|ping|job|diag|apptest|dnsmode|share|battery|report
 MOD=${0%/*}
 DATA=${KS_DATA:-/data/adb/kang-suntik}
 PID=$DATA/ksd.pid
 GID=23333
 LOG=$DATA/ksd.log
 
+PROCFS=${KS_PROCFS:-/proc}
+BATDIR=${KS_BATDIR:-/sys/class/power_supply/battery}
+
 running() {
-  [ -f "$PID" ] && grep -q ksd "/proc/$(cat "$PID")/cmdline" 2>/dev/null
+  [ -f "$PID" ] && grep -q ksd "$PROCFS/$(cat "$PID")/cmdline" 2>/dev/null
 }
 
 # VPN lain (HTTP Injector, Dark Tunnel, dll.) membuat jaringan bertipe VPN yang merebut semua rute.
@@ -154,6 +157,89 @@ sharecmd() {
   echo "antarmuka yang ada sekarang: $(ip -o link show 2>/dev/null | sed -n 's/^[0-9]*: \([^:@ ]*\).*/\1/p' | tr '\n' ' ')"
 }
 
+# ---- uji baterai ----
+# Tanpa timer atau proses tambahan (tidak memakai baterai): hanya foto keadaan di awal, lalu dibandingkan
+# dengan keadaan sekarang saat diminta. Angka baterai itu milik seluruh HP; yang khas modul adalah CPU
+# dan jumlah "bangun" daemon.
+BATFILE=$DATA/battery.snap
+
+rd() { [ -r "$1" ] && cat "$1" 2>/dev/null; }
+
+batsnap() {
+  lvl=$(rd "$BATDIR/capacity"); cc=$(rd "$BATDIR/charge_counter"); st=$(rd "$BATDIR/status"); tp=$(rd "$BATDIR/temp")
+  if [ -z "$lvl" ]; then
+    d=$(dumpsys battery 2>/dev/null)
+    lvl=$(echo "$d" | sed -n 's/^ *level: *//p' | head -n 1)
+    cc=$(echo "$d" | sed -n 's/^ *Charge counter: *//p' | head -n 1)
+    tp=$(echo "$d" | sed -n 's/^ *temperature: *//p' | head -n 1)
+    echo "$d" | grep -q -E 'AC powered: true|USB powered: true|Wireless powered: true' && st=Charging || st=Discharging
+  fi
+  ut=0; stt=0; cs=0; rss=0; stime=0; pid=0
+  if running; then
+    pid=$(cat "$PID")
+    set -- $(sed 's/^[0-9]* ([^)]*) //' "$PROCFS/$pid/stat" 2>/dev/null)
+    # setelah "pid (nama)" bidang ke-1 = state; utime = bidang ke-12, stime = ke-13, starttime = ke-20
+    ut=${12:-0}; stt=${13:-0}; stime=${20:-0}
+    v=$(sed -n 's/^voluntary_ctxt_switches:[[:space:]]*//p' "$PROCFS/$pid/status" 2>/dev/null)
+    nv=$(sed -n 's/^nonvoluntary_ctxt_switches:[[:space:]]*//p' "$PROCFS/$pid/status" 2>/dev/null)
+    cs=$(( ${v:-0} + ${nv:-0} ))
+    rss=$(sed -n 's/^VmRSS:[[:space:]]*\([0-9]*\).*/\1/p' "$PROCFS/$pid/status" 2>/dev/null)
+  fi
+  pingcfg=$(grep -E '^(on|interval)=' "$PINGCONF" 2>/dev/null | tr '\n' ' ')
+  echo "t=$(date +%s)"; echo "lvl=${lvl:-?}"; echo "cc=${cc:-0}"; echo "st=${st:-?}"; echo "temp=${tp:-?}"
+  echo "pid=$pid"; echo "start=$stime"; echo "cpu=$((ut + stt))"; echo "cs=$cs"; echo "rss=${rss:-0}"
+  echo "ping=$pingcfg"
+}
+
+snapget() { sed -n "s/^$2=//p" "$1" | head -n 1; }
+
+fmtdur() { s=$1; printf '%dj %02dm %02dd' $((s/3600)) $((s%3600/60)) $((s%60)); }
+
+batcmd() {
+  case "$1" in
+    start)
+      batsnap > "$BATFILE"
+      echo "Uji baterai dimulai ($(date '+%H:%M:%S')). Pakai HP seperti biasa tanpa dicolok charger, lalu tekan Lihat hasil nanti."
+      grep -q -E '^st=(Charging|Full)' "$BATFILE" && echo "PERHATIAN: HP sedang diisi, angka baterai tidak akan sah. Cabut charger."
+      ;;
+    stop) rm -f "$BATFILE"; echo "Uji baterai dihentikan dan dihapus." ;;
+    show|"")
+      [ -f "$BATFILE" ] || { echo "Belum ada uji baterai. Tekan Mulai uji baterai dulu."; return 0; }
+      N=$DATA/battery.now; batsnap > "$N"
+      t0=$(snapget "$BATFILE" t); t1=$(snapget "$N" t); dt=$((t1 - t0)); [ "$dt" -lt 1 ] && dt=1
+      echo "Uji baterai selama $(fmtdur $dt) (sejak $(date -d "@$t0" '+%H:%M:%S' 2>/dev/null || echo awal))"
+      l0=$(snapget "$BATFILE" lvl); l1=$(snapget "$N" lvl)
+      c0=$(snapget "$BATFILE" cc); c1=$(snapget "$N" cc)
+      echo "Baterai (seluruh HP): ${l0}% -> ${l1}% ($((l1 - l0))%)"
+      if [ "${c0:-0}" -gt 0 ] && [ "${c1:-0}" -gt 0 ]; then
+        d=$(( (c0 - c1) / 1000 ))
+        echo "Muatan terpakai: ${d} mAh, rata-rata $(( d * 3600 / dt )) mA"
+      fi
+      echo "Suhu: $(snapget "$N" temp) (satuan 0,1 derajat C)"
+      if grep -q -E '^st=(Charging|Full)' "$BATFILE" "$N"; then
+        echo "PERHATIAN: HP sempat diisi selama uji; angka baterai tidak sah."
+      fi
+      p0=$(snapget "$BATFILE" pid); p1=$(snapget "$N" pid)
+      if [ "$p1" = 0 ]; then
+        echo "Daemon: tidak berjalan sekarang."
+      elif [ "$p0" = 0 ]; then
+        echo "Daemon: belum jalan saat uji dimulai; hitungan CPU tidak dibandingkan."
+      elif [ "$(snapget "$BATFILE" start)" != "$(snapget "$N" start)" ]; then
+        echo "Daemon dimulai ulang selama uji; hitungan CPU tidak dibandingkan. Mulai uji lagi."
+      else
+        cpu=$(( $(snapget "$N" cpu) - $(snapget "$BATFILE" cpu) ))   # detik*100 (tick)
+        cs=$(( $(snapget "$N" cs) - $(snapget "$BATFILE" cs) ))
+        echo "CPU daemon: $((cpu / 100)),$(printf '%02d' $((cpu % 100))) dtk total = $((cpu * 10000 / 100 / dt / 100)),$(printf '%02d' $((cpu * 10000 / 100 / dt % 100)))% dari satu inti"
+        echo "Bangun daemon (pergantian konteks): $cs total = $((cs * 100 / dt / 100)),$(printf '%02d' $((cs * 100 / dt % 100))) per detik"
+        echo "Memori daemon: $(( $(snapget "$N" rss) / 1024 )) MB"
+      fi
+      echo "Ping otomatis saat ini: $(snapget "$N" ping)"
+      echo "Catatan: baterai dipakai layar dan aplikasi juga. Untuk menilai modul, bandingkan dua uji dengan lama dan pemakaian serupa: satu dengan tunnel nyala, satu mati."
+      ;;
+    *) echo "pemakaian: ksctl battery start|show|stop"; return 1 ;;
+  esac
+}
+
 start() {
   running && { echo "sudah berjalan"; return 0; }
   [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 262144 ] && : > "$LOG"
@@ -200,6 +286,8 @@ report() {
   tail -n 60 "$LOG" 2>/dev/null
   echo "== statistik daemon =="
   stats | tail -n +2
+  echo "== uji baterai =="
+  batcmd show 2>&1 | head -n 12
   echo "== config (disamarkan) =="
   sed -e 's/"server": *"[^"]*"/"server": "(disamarkan)"/' \
       -e 's/"payload": *"[^"][^"]*"/"payload": "(terisi, disamarkan)"/' \
@@ -327,6 +415,7 @@ case "$1" in
     } | tee "$DATA/diag.txt" ;;
   dnsmode) dnsmode "$2" ;;
   share) sharecmd "$2" ;;
+  battery) batcmd "$2" ;;
   ping) pingcmd "$2" "$3" "$4" ;;
   jobtest) jobtest ;;
   job) jobcmd "$2" "$3" ;;
