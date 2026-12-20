@@ -30,6 +30,8 @@ Kontrol juga lewat WebUI: KernelSU > Modul > Kang Suntik > buka. Notifikasi munc
 - Tidak lewat tunnel: jaringan lokal, ping, UDP layanan sistem, radio/IMS.
 - Hotspot: nyalakan "Bagikan lewat tunnel" di WebUI lalu hidupkan hotspot Android; klien ikut TCP+DNS lewat tunnel, UDP dan IPv6 mereka ditolak.
 
+DNS lewat tunnel disimpan sesuai TTL-nya (paling lama 5 menit), pertanyaan kembar yang sedang berjalan digabung, dan bila server `remote_dns` gagal dipakai server cadangan (1.1.1.1, 8.8.8.8, atau 9.9.9.9, yang berbeda dari server utama). Laporan lengkap menyebut jumlah jawaban dari cache.
+
 Pencarian alamat proxy/server memakai DNS operator yang sedang aktif lebih dulu, lalu `dns` di config, lalu cache terakhir yang berhasil. Mengisi proxy dengan alamat IP menghindari DNS sama sekali.
 
 ## Uji baterai

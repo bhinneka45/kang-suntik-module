@@ -44,7 +44,7 @@ func qinfo(q []byte) string {
 
 const (
 	soOriginalDst = 80
-	dnsTimeout    = 8 * time.Second
+	dnsTimeout    = 5 * time.Second
 	maxDNSQueries = 64
 )
 
@@ -91,6 +91,7 @@ func Serve(ctx context.Context, tcpAddr string, dnsPort int, upstream string, di
 	go accept(tl, func(c net.Conn) { transparent(c, dial) })
 
 	sem := make(chan struct{}, maxDNSQueries)
+	dc := newDNSClient(upstream, dial)
 	port := strconv.Itoa(dnsPort)
 	for i, host := range hosts {
 		addr := net.JoinHostPort(host, port)
@@ -104,7 +105,7 @@ func Serve(ctx context.Context, tcpAddr string, dnsPort int, upstream string, di
 				return err
 			}
 			closers = append(closers, lo)
-			go serveUDP(lo, upstream, dial, sem)
+			go serveUDP(lo, dc, sem)
 		}
 		var u net.PacketConn
 		var err error
@@ -121,7 +122,7 @@ func Serve(ctx context.Context, tcpAddr string, dnsPort int, upstream string, di
 			return err
 		}
 		closers = append(closers, u)
-		go serveUDP(u, upstream, dial, sem)
+		go serveUDP(u, dc, sem)
 		t, err := net.Listen("tcp", addr)
 		if err != nil {
 			if i > 0 {
@@ -263,7 +264,7 @@ func forwardN(c net.Conn, addr string, dial Dial) (up, down int64) {
 	return atomic.LoadInt64(&up), atomic.LoadInt64(&down)
 }
 
-func serveUDP(u net.PacketConn, upstream string, dial Dial, sem chan struct{}) {
+func serveUDP(u net.PacketConn, dc *dnsClient, sem chan struct{}) {
 	buf := make([]byte, 4096)
 	for {
 		n, from, err := u.ReadFrom(buf)
@@ -285,15 +286,18 @@ func serveUDP(u net.PacketConn, upstream string, dial Dial, sem chan struct{}) {
 		t0 := time.Now()
 		go func() {
 			defer func() { <-sem }()
-			a, err := query(q, upstream, dial)
+			a, src, err := dc.Query(q)
 			if err != nil {
 				dnsFail.Add(1)
-				note(&lastDNS, upstream, err)
+				note(&lastDNS, dc.ups[0], err)
 				dnsNote(fmt.Sprintf("%s %s GAGAL %v (%.2f dtk)", t0.Format("15:04:05.000"), qinfo(q), err, time.Since(t0).Seconds()))
 				return
 			}
 			dnsOK.Add(1)
-			dnsNote(fmt.Sprintf("%s %s dari %s dijawab %.2f dtk", t0.Format("15:04:05.000"), qinfo(q), from, time.Since(t0).Seconds()))
+			if src != "" {
+				src = " (" + src + ")"
+			}
+			dnsNote(fmt.Sprintf("%s %s dari %s dijawab %.2f dtk%s", t0.Format("15:04:05.000"), qinfo(q), from, time.Since(t0).Seconds(), src))
 			u.WriteTo(a, from)
 		}()
 	}

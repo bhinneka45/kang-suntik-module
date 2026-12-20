@@ -18,6 +18,7 @@ import (
 var (
 	tcpIn, tcpOK, tcpFail atomic.Int64
 	dnsIn, dnsOK, dnsFail atomic.Int64
+	dnsCache, dnsMerged   atomic.Int64 // dijawab dari cache / digabung dengan pertanyaan kembar
 	lastMu                sync.Mutex
 	lastTCP, lastDNS      string
 )
@@ -116,7 +117,7 @@ func Stats() string {
 	}
 	dnsLogMu.Unlock()
 	s += fmt.Sprintf("  koneksi TCP aktif sekarang: %d\n", activeTCP.Load())
-	return s + fmt.Sprintf("TCP dibelokkan ke daemon: %d (berhasil %d, gagal %d)\nTCP gagal terakhir: %s\nDNS diterima: %d (berhasil %d, gagal %d)\nDNS gagal terakhir: %s\n",
+	return s + fmt.Sprintf("TCP dibelokkan ke daemon: %d (berhasil %d, gagal %d)\nTCP gagal terakhir: %s\nDNS diterima: %d (berhasil %d, gagal %d)\nDNS gagal terakhir: %s\nDNS dari cache: %d, digabung: %d\n",
 		tcpIn.Load(), tcpOK.Load(), tcpFail.Load(), or(lastTCP),
-		dnsIn.Load(), dnsOK.Load(), dnsFail.Load(), or(lastDNS))
+		dnsIn.Load(), dnsOK.Load(), dnsFail.Load(), or(lastDNS), dnsCache.Load(), dnsMerged.Load())
 }
