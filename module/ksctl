@@ -47,7 +47,7 @@ pingcmd() {
     off) P_ON=0; pingsave ;;
     set)
       case "$2" in http://*|https://*) ;; *) echo "alamat harus diawali http:// atau https://"; return 1 ;; esac
-      if printf '%s' "$2" | grep -q '[^A-Za-z0-9._~:/?&=%+#@,-]'; then echo "alamat memuat karakter yang tidak diizinkan"; return 1; fi
+      if printf '%s' "$2" | grep -q '[^A-Za-z0-9._~:/?&=%+@,-]'; then echo "alamat memuat karakter yang tidak diizinkan"; return 1; fi
       case "$3" in ''|*[!0-9]*) echo "interval harus angka detik"; return 1 ;; esac
       [ "$3" -ge 1 ] && [ "$3" -le 3600 ] || { echo "interval 1 sampai 3600 detik"; return 1; }
       P_TARGET=$2; P_IV=$3; pingsave ;;
@@ -287,6 +287,19 @@ rulesum() {
   return 0
 }
 
+# Samarkan alamat server dan proxy (dari config) serta "[ke alamat]" pada teks yang dibaca dari stdin.
+maskaddr() {
+  srv=$(sed -n 's/.*"server": *"\([^@"]*\)@.*/\1/p' "$DATA/config.json" 2>/dev/null | head -n 1)
+  prx=$(sed -n 's/.*"proxy": *"\([^"]*\)".*/\1/p' "$DATA/config.json" 2>/dev/null | head -n 1)
+  set --
+  for a in "$srv" "$prx"; do
+    [ -n "$a" ] || continue
+    h=${a%:*}
+    set -- "$@" -e "s/$(printf '%s' "$a" | sed 's/[][\.*^$/]/\\&/g')/(alamat)/g" -e "s/$(printf '%s' "$h" | sed 's/[][\.*^$/]/\\&/g')/(alamat)/g"
+  done
+  sed -e 's/\[ke [^]]*\]/[ke (alamat)]/g' "$@"
+}
+
 # Laporan lengkap untuk dibagikan. Sandi, server, payload dan proxy disamarkan;
 # log masih bisa memuat nama host dan IP, jadi periksa dulu sebelum dibagikan.
 report() {
@@ -301,7 +314,7 @@ report() {
   echo "== ping otomatis =="
   pingcmd show
   echo "== log (60 baris terakhir; jam = jam HP) =="
-  tail -n 60 "$LOG" 2>/dev/null
+  tail -n 60 "$LOG" 2>/dev/null | maskaddr
   echo "== statistik daemon =="
   stats | tail -n +2
   echo "== uji baterai =="

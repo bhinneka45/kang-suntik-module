@@ -36,6 +36,25 @@ SOCKS5 lokal mati secara bawaan (tanpa sandi, jadi aplikasi apa pun di HP bisa m
 
 Pencarian alamat proxy/server memakai DNS operator yang sedang aktif lebih dulu, lalu `dns` di config, lalu cache terakhir yang berhasil. Mengisi proxy dengan alamat IP menghindari DNS sama sekali.
 
+## Isi config.json
+| Kolom | Arti | Bawaan |
+|---|---|---|
+| `server` | `host:port@user:sandi` (sandi boleh memuat `@` dan `:`) | wajib |
+| `payload` | teks payload dengan tag `[crlf] [cr] [lf] [host] [port] [host_port] [protocol] [split]` | kosong |
+| `proxy` | `host:port` proxy sebelum server; kosong = langsung | kosong |
+| `dns` | DNS untuk mencari alamat server/proxy | `8.8.8.8:53` |
+| `remote_dns` | DNS yang ditanya lewat tunnel (port web 80/443/8080 dikoreksi ke 53) | `1.1.1.1:53` |
+| `keepalive` | detik antar pemeriksaan sesi (minimal 15) | 60 |
+| `socks`, `listen` | SOCKS5 lokal opsional dan alamatnya (hanya loopback) | mati, `127.0.0.1:1080` |
+
+## Keamanan
+- Folder data `700` dan `config.json` `600`, hanya root yang bisa membaca sandi.
+- Sidik jari server dipercaya pada sambungan pertama dan dikunci sesudahnya; bila berubah, sambungan ditolak.
+- Notifikasi (tampil di layar kunci) tidak memuat alamat server. Laporan lengkap menyamarkan sandi, server, payload, proxy, dan alamat `[ke ...]` di log; tetap periksa sebelum dibagikan.
+- Alamat ping hanya boleh memuat karakter aman dan selalu dikutip saat dipanggil dari WebUI.
+- Daemon membatasi 768 koneksi TCP bersamaan dan menunggu paling lama 15 detik untuk membuka satu kanal.
+- CI memakai `go.sum` terkunci (`go mod verify`), `govulncheck`, dan action GitHub yang dipatok dengan SHA.
+
 ## Uji baterai
 Di tab Alat: **Mulai uji baterai** mengambil foto keadaan (baterai, muatan, CPU dan "bangun" daemon). Setelah beberapa jam, **Lihat hasil baterai** membandingkannya dengan sekarang. Tidak ada timer atau proses tambahan, jadi pengujinya sendiri tidak memakai baterai. Cabut charger selama uji. Angka baterai milik seluruh HP; bandingkan dua uji serupa (tunnel nyala vs mati) untuk menilai modul. Lewat terminal: `ksctl battery start|show|stop`.
 

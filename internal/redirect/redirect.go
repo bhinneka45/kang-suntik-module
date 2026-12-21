@@ -46,6 +46,9 @@ const (
 	soOriginalDst = 80
 	dnsTimeout    = 5 * time.Second
 	maxDNSQueries = 64
+	// maxTCP membatasi koneksi TCP bersamaan yang dilayani; sisanya ditutup segera supaya
+	// satu aplikasi (atau klien hotspot) yang membuka ribuan koneksi tidak menghabiskan daemon.
+	maxTCP = 768
 )
 
 // listenUDPReuse membuka soket UDP dengan SO_REUSEADDR agar soket 127.0.0.1 dan 0.0.0.0 boleh
@@ -88,7 +91,11 @@ func Serve(ctx context.Context, tcpAddr string, dnsPort int, upstream string, di
 		return err
 	}
 	closers = append(closers, tl)
-	go accept(tl, func(c net.Conn) { transparent(c, dial) })
+	slots := make(chan struct{}, maxTCP)
+	go acceptLimited(tl, slots, func(c net.Conn) { transparent(c, dial) }, func() {
+		tcpFail.Add(1)
+		note(&lastTCP, "batas koneksi", errors.New("terlalu banyak koneksi bersamaan"))
+	})
 
 	sem := make(chan struct{}, maxDNSQueries)
 	dc := newDNSClient(upstream, dial)
@@ -132,7 +139,7 @@ func Serve(ctx context.Context, tcpAddr string, dnsPort int, upstream string, di
 			return err
 		}
 		closers = append(closers, t)
-		go accept(t, func(c net.Conn) { forward(c, upstream, dial) })
+		go accept(t, func(c net.Conn) { forwardN(c, upstream, dial) })
 	}
 	context.AfterFunc(ctx, closeAll)
 	return nil
@@ -150,6 +157,21 @@ func accept(l net.Listener, handle func(net.Conn)) {
 		}
 		go handle(c)
 	}
+}
+
+// acceptLimited seperti accept, tetapi hanya melayani sebanyak kapasitas slots secara bersamaan;
+// koneksi di atas batas ditutup dan full dipanggil.
+func acceptLimited(l net.Listener, slots chan struct{}, handle func(net.Conn), full func()) {
+	accept(l, func(c net.Conn) {
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+			handle(c)
+		default:
+			c.Close()
+			full()
+		}
+	})
 }
 
 // originalDst membaca tujuan asli sebelum dibelokkan REDIRECT (IPv4).
@@ -227,8 +249,6 @@ func transparent(c net.Conn, dial Dial) {
 	ps.down += down
 	portMu.Unlock()
 }
-
-func forward(c net.Conn, addr string, dial Dial) { forwardN(c, addr, dial) }
 
 // forwardN meneruskan data dan mengembalikan byte ke server (up) dan dari server (down).
 func forwardN(c net.Conn, addr string, dial Dial) (up, down int64) {

@@ -11,15 +11,27 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
         run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}" .
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: "1.24"
           cache: false
-      - run: go mod tidy
+      - name: Kunci dependensi (go.sum)
+        run: |
+          if [ -f go.sum ]; then go mod verify; else go mod tidy; echo "go.sum belum ada di repo; diunggah sebagai artefak"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: go-sum
+          path: go.sum
+      - name: Periksa kerentanan (govulncheck)
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          "$(go env GOPATH)/bin/govulncheck" ./...
       - run: go vet ./...
       - run: go test -race ./...
       - name: Periksa skrip (shellcheck)
         run: shellcheck -s sh -S warning module/ksctl module/fw.sh module/supervise.sh module/notify.sh module/dns.sh module/service.sh module/customize.sh module/uninstall.sh
+      - name: Uji keamanan skrip
+        run: sh test/security.sh
       - name: Uji laporan
         run: sh test/report.sh
       - name: Uji ping dan log langsung
@@ -40,7 +52,7 @@ jobs:
           sudo unshare -n env KS_SKIP_UIDS="1001 10600" timeout 120 python3 test/netns.py sh test/e2e.sh /tmp/ksd
       - name: Build arm64
         run: CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.version=$(grep ^version= module/module.prop | cut -d= -f2)" -o module/ksd ./cmd/ksd
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: kang-suntik-module
           path: module/

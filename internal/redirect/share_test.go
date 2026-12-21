@@ -4,6 +4,7 @@ package redirect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -93,5 +94,58 @@ func TestShareUDPReplyFromLoopback(t *testing.T) {
 	n, _, err := c.ReadFromUDP(buf)
 	if err != nil || n != len(q) {
 		t.Fatalf("balasan tidak diterima: n=%d err=%v", n, err)
+	}
+}
+
+func TestAcceptLimitedMenutupKelebihan(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	slots := make(chan struct{}, 1)
+	hold := make(chan struct{})
+	started := make(chan struct{}, 4)
+	fullN := make(chan struct{}, 4)
+	go acceptLimited(l, slots, func(c net.Conn) { started <- struct{}{}; <-hold; c.Close() }, func() { fullN <- struct{}{} })
+
+	c1, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c1.Close()
+	<-started
+	c2, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c2.Close()
+	select {
+	case <-fullN:
+	case <-time.After(2 * time.Second):
+		t.Fatal("kelebihan koneksi tidak ditolak")
+	}
+	c2.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := c2.Read(make([]byte, 1)); err == nil || !errors.Is(err, io.EOF) {
+		t.Fatalf("koneksi kelebihan seharusnya ditutup (EOF), dapat %v", err)
+	}
+	close(hold)
+	// Setelah slot kosong, koneksi baru dilayani lagi.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		c3, err := net.Dial("tcp", l.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-started:
+			c3.Close()
+			return
+		case <-time.After(200 * time.Millisecond):
+		}
+		c3.Close()
+		if time.Now().After(deadline) {
+			t.Fatal("slot tidak dilepas setelah koneksi selesai")
+		}
 	}
 }

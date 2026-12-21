@@ -298,14 +298,15 @@ function drawSpark(h){
   if(seg.length)pts.push(seg);
   s.innerHTML=pts.map(p=>p.length>1?`<polyline points="${p.join(" ")}"/>`:`<circle cx="${p[0].split(",")[0]}" cy="${p[0].split(",")[1]}" r="2" fill="var(--acc)"/>`).join("")+bars;
 }
-const URLRE=/^https?:\/\/[A-Za-z0-9._~:\/?&=%+#@,-]+$/;
+const URLRE=/^https?:\/\/[A-Za-z0-9._~:\/?&=%+@,-]+$/;
 $("pingsw").onchange=e=>{const want=e.target.checked;act(want?"Menyalakan ping":"Mematikan ping",()=>sh(`sh ${MOD}/ksctl ping ${want?"on":"off"}`).then(()=>want?"Ping otomatis menyala":"Ping otomatis mati"))};
 $("pingpre").onchange=()=>{$("pingpre").dataset.touched=1;$("pingurl").style.display=$("pingpre").value==="custom"?"":"none"};
 $("pingiv").onchange=()=>{$("pingpre").dataset.touched=1};
 $("pingapply").onclick=e=>act("Menerapkan",async()=>{
   const u=$("pingpre").value==="custom"?$("pingurl").value.trim():$("pingpre").value;
   if(!URLRE.test(u))throw new Error("Alamat harus diawali http:// atau https:// dan tanpa spasi");
-  await sh(`sh ${MOD}/ksctl ping set ${u} ${$("pingiv").value}`);
+  const iv=parseInt($("pingiv").value,10);if(!(iv>=1&&iv<=3600))throw new Error("Interval 1 sampai 3600 detik");
+  await sh(`sh ${MOD}/ksctl ping set '${u}' ${iv}`);
   delete $("pingpre").dataset.touched;return "Tujuan ping diterapkan"},e.currentTarget);
 
 // ---- log langsung ----

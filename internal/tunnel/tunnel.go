@@ -191,19 +191,45 @@ const MaxWait = 30 * time.Second
 
 func nextWait(w time.Duration) time.Duration { return min(w*2, MaxWait) }
 
-// Dial membuka koneksi ke addr lewat sesi SSH yang sedang aktif.
 func (t *Tunnel) emit(state, detail string) {
 	if t.OnState != nil {
 		t.OnState(state, detail)
 	}
 }
 
+// DialTimeout membatasi waktu membuka satu kanal. Server yang tidak menjawab permintaan kanal
+// tidak boleh menahan koneksi aplikasi tanpa batas.
+const DialTimeout = 15 * time.Second
+
+// dialLimit menjalankan f, tetapi berhenti menunggu setelah d. Koneksi yang baru jadi setelah
+// batas lewat ditutup agar tidak bocor.
+func dialLimit(d time.Duration, f func() (net.Conn, error)) (net.Conn, error) {
+	type res struct {
+		c   net.Conn
+		err error
+	}
+	ch := make(chan res, 1)
+	go func() { c, err := f(); ch <- res{c, err} }()
+	select {
+	case r := <-ch:
+		return r.c, r.err
+	case <-time.After(d):
+		go func() {
+			if r := <-ch; r.c != nil {
+				r.c.Close()
+			}
+		}()
+		return nil, errors.New("server tidak menjawab permintaan kanal (batas waktu)")
+	}
+}
+
+// Dial membuka koneksi ke addr lewat sesi SSH yang sedang aktif.
 func (t *Tunnel) Dial(addr string) (net.Conn, error) {
 	cl := t.client.Load()
 	if cl == nil {
 		return nil, errNotConnected
 	}
-	return cl.Dial("tcp", addr)
+	return dialLimit(DialTimeout, func() (net.Conn, error) { return cl.Dial("tcp", addr) })
 }
 
 // socks menangani satu permintaan SOCKS5 CONNECT tanpa autentikasi.
