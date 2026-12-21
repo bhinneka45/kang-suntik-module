@@ -27,6 +27,8 @@ jobs:
       - run: go test -race ./...
       - name: Periksa skrip (shellcheck)
         run: shellcheck -s sh -S warning module/ksctl module/fw.sh module/supervise.sh module/notify.sh module/dns.sh module/service.sh module/customize.sh module/uninstall.sh
+      - name: Versi tampilan sama dengan module.prop
+        run: sh test/uiversion.sh
       - name: Uji keamanan skrip
         run: sh test/security.sh
       - name: Uji laporan
