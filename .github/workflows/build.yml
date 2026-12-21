@@ -17,7 +17,7 @@ jobs:
           cache: false
       - name: Kunci dependensi (go.sum)
         run: |
-          if [ -f go.sum ]; then go mod verify; else go mod tidy; echo "go.sum belum ada di repo"; echo "==GOSUM-MULAI=="; cat go.sum; echo "==GOSUM-SELESAI=="; fi
+          if [ -f go.sum ]; then go mod verify; else go mod tidy; echo "go.sum belum ada di repo"; echo "==GOMOD-MULAI=="; cat go.mod; echo "==GOMOD-SELESAI=="; echo "==GOSUM-MULAI=="; cat go.sum; echo "==GOSUM-SELESAI=="; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: go-sum
