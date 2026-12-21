@@ -223,9 +223,29 @@ func dialLimit(d time.Duration, f func() (net.Conn, error)) (net.Conn, error) {
 	}
 }
 
-// Dial membuka koneksi ke addr lewat sesi SSH yang sedang aktif.
+// HoldWait adalah lama koneksi baru menunggu bila sesi SSH sedang putus (penyambungan ulang
+// biasanya selesai dalam beberapa detik), supaya aplikasi tidak langsung mendapat galat.
+// Harus lebih pendek dari batas waktu DNS di paket redirect.
+var HoldWait = 4 * time.Second
+
+// waitClient mengembalikan sesi aktif, menunggu sampai HoldWait bila belum ada.
+func (t *Tunnel) waitClient() *ssh.Client {
+	if cl := t.client.Load(); cl != nil {
+		return cl
+	}
+	end := time.Now().Add(HoldWait)
+	for time.Now().Before(end) {
+		time.Sleep(100 * time.Millisecond)
+		if cl := t.client.Load(); cl != nil {
+			return cl
+		}
+	}
+	return nil
+}
+
+// Dial membuka koneksi ke addr lewat sesi SSH yang sedang aktif (atau yang segera aktif lagi).
 func (t *Tunnel) Dial(addr string) (net.Conn, error) {
-	cl := t.client.Load()
+	cl := t.waitClient()
 	if cl == nil {
 		return nil, errNotConnected
 	}

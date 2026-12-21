@@ -297,7 +297,10 @@ maskaddr() {
     h=${a%:*}
     set -- "$@" -e "s/$(printf '%s' "$a" | sed 's/[][\.*^$/]/\\&/g')/(alamat)/g" -e "s/$(printf '%s' "$h" | sed 's/[][\.*^$/]/\\&/g')/(alamat)/g"
   done
-  sed -e 's/\[ke [^]]*\]/[ke (alamat)]/g' "$@"
+  # Galat jaringan Go: "read tcp A:p->B:q: ..." dan "dial tcp B:q: ..." memuat IP HP dan IP proxy/server.
+  sed -e 's/\[ke [^]]*\]/[ke (alamat)]/g' \
+    -e 's/[0-9]\{1,3\}\(\.[0-9]\{1,3\}\)\{3\}:[0-9]\{1,5\}->[0-9]\{1,3\}\(\.[0-9]\{1,3\}\)\{3\}:[0-9]\{1,5\}/(alamat)->(alamat)/g' \
+    -e 's/\(dial tcp \)[0-9]\{1,3\}\(\.[0-9]\{1,3\}\)\{3\}:[0-9]\{1,5\}/\1(alamat)/g' "$@"
 }
 
 # Laporan lengkap untuk dibagikan. Sandi, server, payload dan proxy disamarkan;
@@ -307,9 +310,9 @@ report() {
   echo "waktu: $(date)"
   echo "android: $(getprop ro.build.version.release) (SDK $(getprop ro.build.version.sdk)), $(getprop ro.product.model)"
   echo "== status =="
-  status
+  status | maskaddr
   echo "mode DNS: $([ "$(dnsflag)" = 1 ] && echo langsung || echo lewat-tunnel)"
-  echo "state: $(tr '\n' ' ' < "$DATA/state" 2>/dev/null)"
+  echo "state: $(tr '\n' ' ' < "$DATA/state" 2>/dev/null)" | maskaddr
   running && echo "cgroup daemon: $(cgroup_of "$(cat "$PID")")"
   echo "== ping otomatis =="
   pingcmd show

@@ -45,3 +45,18 @@ func TestDialLimitBerhasilDanGalat(t *testing.T) {
 		t.Fatalf("galat asli harus diteruskan, dapat %v", err)
 	}
 }
+
+func TestDialMenungguSebentarLaluGagalBilaPutus(t *testing.T) {
+	old := HoldWait
+	HoldWait = 300 * time.Millisecond
+	defer func() { HoldWait = old }()
+	tn := &Tunnel{}
+	t0 := time.Now()
+	_, err := tn.Dial("example.test:443")
+	if !errors.Is(err, errNotConnected) {
+		t.Fatalf("seharusnya errNotConnected, dapat %v", err)
+	}
+	if d := time.Since(t0); d < 250*time.Millisecond || d > 3*time.Second {
+		t.Fatalf("lama menunggu tidak wajar: %v", d)
+	}
+}

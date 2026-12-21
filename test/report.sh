@@ -14,8 +14,10 @@ printf '%s' '{
 echo "2026/12/18 baris-log-uji" > "$KS_DATA/ksd.log"
 echo "2026/12/18 10:00:00 server rahasia.example:80 dipercaya; proxy 10.9.9.9:8080 dipakai" >> "$KS_DATA/ksd.log"
 echo "2026/12/18 10:00:01 gagal tersambung: banner SSH tidak diterima [ke 203.0.113.9:80] (percobaan 1s)" >> "$KS_DATA/ksd.log"
+echo "2026/12/18 10:30:14 sambungan terputus setelah 1h5m41s: read tcp 10.130.15.233:47592->104.17.74.206:80: read: software caused connection abort" >> "$KS_DATA/ksd.log"
+echo "2026/12/18 10:30:16 gagal tersambung: dial tcp 104.17.70.206:80: connect: network is unreachable (percobaan 0s; ulang dalam 4s)" >> "$KS_DATA/ksd.log"
 echo "OK    1. contoh diagnosa" > "$KS_DATA/diag.txt"
-printf 'connected\nserver-uji\n' > "$KS_DATA/state"
+printf 'connected\nrahasia.example:80\n' > "$KS_DATA/state"
 for c in iptables ip6tables getprop dumpsys settings ping ip; do printf '#!/bin/sh\nexit 1\n' > "$T/bin/$c"; chmod +x "$T/bin/$c"; done
 # sed ketat: tanpa ekstensi GNU (seperti sed bawaan Android)
 REALSED=$(command -v sed)
@@ -26,12 +28,13 @@ echo "$OUT" | grep -q '^== DNS operator ==' || { echo "GAGAL judul DNS menempel 
 for want in "Kang Suntik 0." "== status ==" "baris-log-uji" "contoh diagnosa" "remote_dns" "disamarkan"; do
   echo "$OUT" | grep -q -- "$want" || { echo "GAGAL laporan tidak memuat: $want"; echo "$OUT"; exit 1; }
 done
-for secret in sandi-rahasia-123 rahasia.example bug.example 10.9.9.9 203.0.113.9; do
+for secret in sandi-rahasia-123 rahasia.example bug.example 10.9.9.9 203.0.113.9 104.17.74.206 104.17.70.206 10.130.15.233; do
   echo "$OUT" | grep -q -- "$secret" && { echo "GAGAL laporan membocorkan: $secret"; exit 1; }
 done
 for want in "== statistik daemon ==" "== jaringan Android ==" "== uji jalur aplikasi terakhir ==" "(daemon tidak jalan)"; do
   echo "$OUT" | grep -q -F -- "$want" || { echo "GAGAL laporan tidak memuat: $want"; echo "$OUT"; exit 1; }
 done
+echo "$OUT" | grep -q -F "sambungan terputus setelah 1h5m41s" || { echo "GAGAL penyamaran merusak baris putus"; echo "$OUT"; exit 1; }
 echo "$OUT" | grep -q -F "[ke (alamat)]" || { echo "GAGAL penanda [ke ...] tidak disamarkan"; echo "$OUT"; exit 1; }
 echo "$OUT" | grep -q -F "gagal tersambung: banner SSH tidak diterima" || { echo "GAGAL penyamaran merusak isi log"; echo "$OUT"; exit 1; }
 echo "LULUS laporan"

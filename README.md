@@ -52,7 +52,7 @@ Pencarian alamat proxy/server memakai DNS operator yang sedang aktif lebih dulu,
 - Sidik jari server dipercaya pada sambungan pertama dan dikunci sesudahnya; bila berubah, sambungan ditolak.
 - Notifikasi (tampil di layar kunci) tidak memuat alamat server. Laporan lengkap menyamarkan sandi, server, payload, proxy, dan alamat `[ke ...]` di log; tetap periksa sebelum dibagikan.
 - Alamat ping hanya boleh memuat karakter aman dan selalu dikutip saat dipanggil dari WebUI.
-- Daemon membatasi 768 koneksi TCP bersamaan dan menunggu paling lama 15 detik untuk membuka satu kanal.
+- Daemon membatasi 768 koneksi TCP bersamaan dan menunggu paling lama 15 detik untuk membuka satu kanal. Saat sesi SSH sedang putus, koneksi baru menunggu sampai 4 detik penyambungan ulang sebelum gagal.
 - CI memakai `go.sum` terkunci (`go mod verify` dan `go mod tidy -diff`), `govulncheck` (pustaka SSH dan Go dijaga tanpa celah yang dikenal), dan action GitHub yang dipatok dengan SHA.
 
 ## Uji baterai
