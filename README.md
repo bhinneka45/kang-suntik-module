@@ -53,7 +53,7 @@ Pencarian alamat proxy/server memakai DNS operator yang sedang aktif lebih dulu,
 - Notifikasi (tampil di layar kunci) tidak memuat alamat server. Laporan lengkap menyamarkan sandi, server, payload, proxy, dan alamat `[ke ...]` di log; tetap periksa sebelum dibagikan.
 - Alamat ping hanya boleh memuat karakter aman dan selalu dikutip saat dipanggil dari WebUI.
 - Daemon membatasi 768 koneksi TCP bersamaan dan menunggu paling lama 15 detik untuk membuka satu kanal.
-- CI memakai `go.sum` terkunci (`go mod verify`), `govulncheck`, dan action GitHub yang dipatok dengan SHA.
+- CI memakai `go.sum` terkunci (`go mod verify` dan `go mod tidy -diff`), `govulncheck` (pustaka SSH dan Go dijaga tanpa celah yang dikenal), dan action GitHub yang dipatok dengan SHA.
 
 ## Uji baterai
 Di tab Alat: **Mulai uji baterai** mengambil foto keadaan (baterai, muatan, CPU dan "bangun" daemon). Setelah beberapa jam, **Lihat hasil baterai** membandingkannya dengan sekarang. Tidak ada timer atau proses tambahan, jadi pengujinya sendiri tidak memakai baterai. Cabut charger selama uji. Angka baterai milik seluruh HP; bandingkan dua uji serupa (tunnel nyala vs mati) untuk menilai modul. Lewat terminal: `ksctl battery start|show|stop`.
